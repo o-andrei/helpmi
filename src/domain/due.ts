@@ -1,0 +1,27 @@
+const pad = (n: number) => String(n).padStart(2, "0");
+const hasTime = (dueAt: string) => dueAt.includes("T");
+const toLocalDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+/** The moment something is due. Without a time, that is the end of the local day. */
+export function dueInstant(dueAt: string): Date {
+  return new Date(hasTime(dueAt) ? dueAt : `${dueAt}T23:59:59.999`);
+}
+
+/** The local calendar date as YYYY-MM-DD. */
+export function localDateOf(dueAt: string): string {
+  return toLocalDate(dueInstant(dueAt));
+}
+
+/** "Due Tue 11:59pm" within the next six days, otherwise "Due Jan 20, 11:59pm". */
+export function formatDue(dueAt: string | null, now: Date): string {
+  if (!dueAt) return "No due date";
+  const due = dueInstant(dueAt);
+  const inSixDays = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 6);
+  const isNear = localDateOf(dueAt) >= toLocalDate(now) && localDateOf(dueAt) <= toLocalDate(inSixDays);
+  const day = isNear
+    ? due.toLocaleDateString("en-US", { weekday: "short" })
+    : due.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  if (!hasTime(dueAt)) return `Due ${day}`;
+  const time = `${due.getHours() % 12 || 12}:${pad(due.getMinutes())}${due.getHours() < 12 ? "am" : "pm"}`;
+  return `Due ${day}${isNear ? " " : ", "}${time}`;
+}

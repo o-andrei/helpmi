@@ -1,9 +1,11 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
-// @ts-expect-error type error without @types/node package
 import process from "node:process";
 const host = process.env.TAURI_DEV_HOST;
+
+// Due-date tests assert on local times, so every test run uses one time zone.
+if (process.env.VITEST) process.env.TZ = "America/Los_Angeles";
 
 // https://vite.dev/config/
 export default defineConfig(() => ({
