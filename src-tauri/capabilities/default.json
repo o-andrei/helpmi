@@ -9,6 +9,8 @@
     "core:default",
     "sql:default",
     "sql:allow-execute",
+    "dialog:allow-save",
+    "fs:allow-write-text-file",
     {
       "identifier": "http:default",
       "allow": [

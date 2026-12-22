@@ -53,22 +53,14 @@ async function request(config: Omit<AiConfig, "model">, path: string, http: Http
 export interface Prompt {
   system: string;
   text: string;
-  /** A data: URL. */
-  image?: string;
 }
 
 export async function complete(config: AiConfig, prompt: Prompt, http: Http): Promise<string> {
-  const content = prompt.image
-    ? [
-        { type: "text", text: prompt.text },
-        { type: "image_url", image_url: { url: prompt.image } },
-      ]
-    : prompt.text;
   const answer = (await request(config, "/chat/completions", http, {
     model: config.model,
     messages: [
       { role: "system", content: prompt.system },
-      { role: "user", content },
+      { role: "user", content: prompt.text },
     ],
   })) as { choices?: { message?: { content?: string }; finish_reason?: string }[] };
   const choice = answer.choices?.[0];

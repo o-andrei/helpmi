@@ -1,11 +1,16 @@
 import { useState } from "react";
+import type { Go } from "../app/routes";
 import { useQuery } from "../app/store";
 import { EditAssignment } from "../components/AssignmentForm";
+import { EditEvent } from "../components/EventForm";
 import { Button, Dot, PageHeader, Segmented } from "../components/ui";
 import { type Assignment, listAssignments } from "../db/assignments";
 import { listCourses } from "../db/courses";
+import { listEvents, type RecurringEvent } from "../db/events";
+import { listExams } from "../db/exams";
 import { monthWeeks, weekOf } from "../domain/calendar";
-import { localDateOf, toLocalDate } from "../domain/due";
+import { formatTime, localDateOf, toLocalDate } from "../domain/due";
+import { occurrencesOn } from "../domain/recurrence";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const VIEWS = [
@@ -13,14 +18,36 @@ const VIEWS = [
   ["week", "Week"],
 ] as const;
 
-export function Calendar() {
+type EntryProps = { title: string; time?: string; showTime?: boolean; color?: string; done?: boolean; exam?: boolean; onClick: () => void };
+
+function Entry({ title, time, showTime, color, done, exam, onClick }: EntryProps) {
+  return (
+    <li>
+      <button
+        type="button"
+        title={time ? `${time} ${title}` : title}
+        onClick={onClick}
+        className={`flex w-full items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-[13px] leading-4 font-medium focus-visible:outline-2 focus-visible:outline-accent ${exam ? "bg-accent-soft text-accent" : "bg-canvas"}`}
+      >
+        <Dot color={color} size={6} />
+        {showTime && <span className="shrink-0 text-muted">{time}</span>}
+        <span className={`truncate ${done ? "text-muted line-through" : ""}`}>{title}</span>
+      </button>
+    </li>
+  );
+}
+
+export function Calendar({ go }: { go: Go }) {
   const today = new Date();
   const [view, setView] = useState<"month" | "week">("month");
   const [anchor, setAnchor] = useState(today);
   const [editing, setEditing] = useState<Assignment>();
+  const [editingEvent, setEditingEvent] = useState<RecurringEvent>();
   const courses = useQuery(listCourses);
   const assignments = useQuery(listAssignments);
-  if (!courses || !assignments) return null;
+  const events = useQuery(listEvents);
+  const exams = useQuery(listExams);
+  if (!courses || !assignments || !events || !exams) return null;
 
   const colorOf = (courseId: string | null) => courses.find((c) => c.id === courseId)?.color;
   const weeks = view === "month" ? monthWeeks(anchor.getFullYear(), anchor.getMonth()) : [weekOf(anchor)];
@@ -60,25 +87,23 @@ export function Calendar() {
             return (
               <div key={date} role="group" aria-label={label} className={`min-w-0 p-2.5 ${height} ${isToday ? "bg-today" : "bg-surface"}`}>
                 <span
-                  className={`text-sm leading-[17px] font-medium ${isToday ? "grid size-6 place-items-center rounded-[7px] bg-accent font-semibold text-white" : ""}`}
+                  className={`text-sm leading-[17px] font-medium ${isToday ? "grid size-6 place-items-center rounded-[7px] bg-accent font-semibold text-on-accent" : ""}`}
                 >
                   {Number(date.slice(8))}
                 </span>
                 <ul className="mt-1.5 flex flex-col gap-[5px]">
+                  {exams
+                    .filter((e) => e.examDate === date)
+                    .map((e) => (
+                      <Entry key={e.id} exam title={e.name} color={colorOf(e.courseId)} onClick={() => go({ screen: "exam", examId: e.id })} />
+                    ))}
+                  {occurrencesOn(events, date).map((e) => (
+                    <Entry key={e.id} title={e.title} time={formatTime(e.startTime)} showTime={view === "week"} color={colorOf(e.courseId)} onClick={() => setEditingEvent(e)} />
+                  ))}
                   {assignments
                     .filter((a) => a.dueAt && localDateOf(a.dueAt) === date)
                     .map((a) => (
-                      <li key={a.id}>
-                        <button
-                          type="button"
-                          title={a.title}
-                          onClick={() => setEditing(a)}
-                          className="flex w-full items-center gap-1.5 rounded-md bg-canvas px-1.5 py-1 text-left text-[13px] leading-4 font-medium focus-visible:outline-2 focus-visible:outline-accent"
-                        >
-                          <Dot color={colorOf(a.courseId)} size={6} />
-                          <span className={`truncate ${a.status === "done" ? "text-muted line-through" : ""}`}>{a.title}</span>
-                        </button>
-                      </li>
+                      <Entry key={a.id} title={a.title} done={a.status === "done"} color={colorOf(a.courseId)} onClick={() => setEditing(a)} />
                     ))}
                 </ul>
               </div>
@@ -86,6 +111,7 @@ export function Calendar() {
           })}
         </div>
       </div>
+      {editingEvent && <EditEvent event={editingEvent} onClose={() => setEditingEvent(undefined)} />}
       {editing && <EditAssignment assignment={editing} onClose={() => setEditing(undefined)} />}
     </>
   );

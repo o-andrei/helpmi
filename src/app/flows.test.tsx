@@ -1,0 +1,239 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { listAssignments, saveAssignment } from "../db/assignments";
+import { saveCourse } from "../db/courses";
+import type { Db } from "../db/db";
+import { listEvents, saveEvent } from "../db/events";
+import { listExams, saveExam } from "../db/exams";
+import { listSessions, logSession } from "../db/sessions";
+import { getSettings, setSetting } from "../db/settings";
+import { openTestDb } from "../db/testDb";
+import { http } from "../http";
+import { saveTextFile } from "../files/saveFile";
+import { App } from "./App";
+
+vi.mock("../http", () => ({ http: vi.fn() }));
+vi.mock("../files/saveFile", () => ({ saveTextFile: vi.fn(async () => true) }));
+
+let db: Db;
+const user = userEvent.setup();
+const FEED = "https://canvas.example.edu/feeds/calendars/user_1.ics";
+const ICS = "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:event-assignment-1\nDTSTART;VALUE=DATE:20260106\nSUMMARY:HW 3 [BIO 101]\nEND:VEVENT\nEND:VCALENDAR";
+const bio101 = { name: "Biology", code: "BIO 101", color: "#3b82f6", term: "" };
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 0, 5, 9) });
+  vi.mocked(http).mockReset();
+  db = await openTestDb();
+});
+afterEach(() => vi.useRealTimers());
+
+const nav = (name: string) => user.click(within(screen.getByRole("navigation")).getByRole("button", { name }));
+const click = async (name: string | RegExp) => user.click(await screen.findByRole("button", { name }));
+const start = () => render(<App db={db} />);
+const aiSays = (value: unknown) =>
+  vi.mocked(http).mockImplementation(async () => Response.json({ choices: [{ message: { content: JSON.stringify(value) }, finish_reason: "stop" }] }));
+const setUpAi = async () => {
+  await setSetting(db, "ai_api_key", "sk-test");
+  await setSetting(db, "ai_model", "m");
+};
+
+test("pasting a Canvas link and syncing imports assignments", async () => {
+  vi.mocked(http).mockImplementation(async () => new Response(ICS));
+  start();
+  await nav("Settings");
+  await user.type(await screen.findByLabelText("Calendar feed link"), FEED);
+  await click("Sync now");
+  expect(await screen.findByText(/1 new, 0 updated/)).toBeVisible();
+  expect(await listAssignments(db)).toMatchObject([{ title: "HW 3", source: "canvas" }]);
+});
+
+test("a saved feed syncs when the app opens, and a failure shows on Today", async () => {
+  await setSetting(db, "canvas_ics_url", FEED);
+  vi.mocked(http).mockImplementation(async () => new Response("", { status: 404 }));
+  start();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Canvas refused the feed link");
+});
+
+test("the theme choice is applied and kept", async () => {
+  start();
+  await nav("Settings");
+  await click("Dark");
+  await waitFor(() => expect(document.documentElement.dataset.theme).toBe("dark"));
+  expect((await getSettings(db)).theme).toBe("dark");
+});
+
+test("changing AI provider clears the old key", async () => {
+  await setUpAi();
+  start();
+  await nav("Settings");
+  await user.selectOptions(await screen.findByLabelText("Provider"), "OpenRouter");
+  await waitFor(async () => expect(await getSettings(db)).toMatchObject({ ai_base_url: "https://openrouter.ai/api/v1", ai_api_key: "", ai_model: "" }));
+});
+
+test("syllabus items are saved only after confirming, and only the ticked ones", async () => {
+  await setUpAi();
+  const { id } = await saveCourse(db, bio101);
+  aiSays([
+    { title: "Homework 4", due_date: "2026-01-20", due_time: "23:59", course: "BIO 101", weight: 5 },
+    { title: "Midterm 1", due_date: "2026-01-28" },
+  ]);
+  start();
+  await nav("Add");
+  await click("From syllabus");
+  await user.type(screen.getByLabelText("Syllabus text"), "HW 4 due Jan 20");
+  await click("Extract assignments");
+  await user.click(await screen.findByRole("checkbox", { name: "Include Midterm 1" }));
+  expect(await listAssignments(db)).toEqual([]);
+  await user.type(screen.getByDisplayValue("Homework 4"), "b");
+  await click("Add this 1");
+  expect(await screen.findByText("Added 1 assignment.")).toBeVisible();
+  expect(await listAssignments(db)).toMatchObject([{ title: "Homework 4b", courseId: id, weight: 5, source: "ai", dueAt: "2026-01-21T07:59:00Z" }]);
+});
+
+test("AI features without a key point to Settings", async () => {
+  start();
+  await nav("Add");
+  await user.type(await screen.findByLabelText("Describe it"), "Quiz Friday");
+  await click("Read it");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Settings");
+  expect(http).not.toHaveBeenCalled();
+});
+
+test("one sentence becomes one weekly event, confirmed first and shown on the calendar", async () => {
+  await setUpAi();
+  await saveCourse(db, bio101);
+  aiSays({ items: [{ type: "event", title: "Lecture", course: "BIO 101", days: ["Mon", "Wed", "Fri"], start_time: "10:15", end_time: "11:05" }] });
+  start();
+  await nav("Add");
+  await user.type(await screen.findByLabelText("Describe it"), "BIO 101 lecture MWF 10:15-11:05");
+  await click("Read it");
+  await click("Add this 1");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Add a first and last date");
+  await user.type(screen.getByLabelText("First date"), "2026-01-05");
+  await user.type(screen.getByLabelText("Last date"), "2026-03-13");
+  await click("Add this 1");
+  expect(await screen.findByText("Added 1 item.")).toBeVisible();
+  expect(await listEvents(db)).toMatchObject([{ title: "Lecture", days: [1, 3, 5] }]);
+  await nav("Calendar");
+  expect(await screen.findAllByRole("button", { name: /Lecture/ })).toHaveLength(12);
+});
+
+test("if one item in a batch fails, the ones already saved are not added twice", async () => {
+  await setUpAi();
+  aiSays({ items: [{ type: "exam", title: "Final", date: "2026-03-16" }, { type: "event", title: "Lab" }] });
+  start();
+  await nav("Add");
+  await user.type(await screen.findByLabelText("Describe it"), "x");
+  await click("Read it");
+  await click("Add these 2");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Choose at least one day");
+  await user.click(screen.getByRole("checkbox", { name: "Include Lab" }));
+  expect(screen.queryByRole("checkbox", { name: "Include Final" })).toBeNull();
+  expect(await listExams(db)).toHaveLength(1);
+});
+
+test("a weekly event can be edited and deleted from the calendar", async () => {
+  await saveEvent(db, { courseId: null, title: "Lab", days: [1], startTime: "10:00", endTime: "11:00", startDate: "2026-01-05", endDate: "2026-01-05" });
+  start();
+  await nav("Calendar");
+  await click(/Lab/);
+  await click("Delete");
+  await waitFor(async () => expect(await listEvents(db)).toEqual([]));
+});
+
+test("logging study updates the streak", async () => {
+  await logSession(db, { date: "2026-01-04", courseId: null, minutes: 30, learned: "x", practiced: "" });
+  start();
+  expect(await screen.findByText("1 day streak")).toBeVisible();
+  await user.type(await screen.findByLabelText("What did you learn today?"), "Cell structure");
+  await user.type(screen.getByLabelText("Minutes"), "45");
+  await click("Log it");
+  expect(await screen.findByText("2 day streak")).toBeVisible();
+  expect(await listSessions(db)).toHaveLength(2);
+});
+
+test("an exam goes from pasted notes to a working study set", async () => {
+  await setUpAi();
+  aiSays({
+    flashcards: [{ front: "What is mitosis?", back: "How a cell divides" }],
+    notes: [{ heading: "Memory", points: ["Cells copy their DNA first"] }],
+    questions: [{ question: "Which is right?", choices: ["Wrong one", "Right one"], answer: 1, explanation: "Because." }],
+    concept_map: { nodes: [{ id: "a", label: "Nucleus", detail: "Grows up" }, { id: "b", label: "Membrane", detail: "Grows down" }], links: [{ from: "a", to: "b", label: "faces" }] },
+    walkthrough: { title: "Trace", steps: [{ id: "1", text: "First?", options: [{ label: "Allocate", feedback: "Yes", next: null }] }] },
+  });
+  start();
+  await nav("Exams");
+  await click("New exam prep");
+  await user.type(screen.getByLabelText("Name"), "Midterm");
+  await click("Create");
+  const lecture = await screen.findByRole("region", { name: "Lecture & lesson material" });
+  await user.click(within(lecture).getByRole("button", { name: "Paste text" }));
+  await user.type(within(lecture).getByLabelText("Text to add"), "mitosis allocates");
+  await user.click(within(lecture).getByRole("button", { name: "Add text" }));
+  await user.upload(within(lecture).getByLabelText("Add files"), new File(["meiosis halves"], "b.txt"));
+  expect(await within(lecture).findByText("b.txt")).toBeVisible();
+  await click("Generate study set");
+
+  await user.click(await screen.findByRole("button", { name: /What is mitosis\?/ }));
+  expect(screen.getByText("How a cell divides")).toBeVisible();
+  const sent = JSON.parse(vi.mocked(http).mock.calls[0][1]?.body as string).messages[1].content;
+  expect(sent).toContain("mitosis allocates");
+  expect(sent).toContain("meiosis halves");
+
+  await click("Notes");
+  expect(screen.getByText("Cells copy their DNA first")).toBeVisible();
+  await click("Practice");
+  await click("Wrong one");
+  expect(screen.getByRole("status")).toHaveTextContent("Not quite");
+  expect(screen.getByRole("status")).toHaveTextContent("Because.");
+  await click("Concept map");
+  await click("Membrane");
+  expect(screen.getByText("Grows down")).toBeVisible();
+  await click("Walkthrough");
+  await click("Allocate");
+  expect(screen.getByText("Yes")).toBeVisible();
+  expect(screen.getByText(/finished/i)).toBeVisible();
+});
+
+test("an unreadable file explains itself and the others still load", async () => {
+  await saveExam(db, { name: "Final", courseId: null, examDate: null });
+  start();
+  await nav("Exams");
+  await click(/Final/);
+  const practice = await screen.findByRole("region", { name: "Practice exams" });
+  await user.upload(within(practice).getByLabelText("Add files"), [new File(["junk"], "bad.docx"), new File(["ok"], "good.txt")]);
+  expect(await screen.findByRole("alert")).toHaveTextContent("bad.docx could not be opened");
+  expect(await within(practice).findByText("good.txt")).toBeVisible();
+});
+
+test("shortcuts open Add and sync", async () => {
+  await setSetting(db, "canvas_ics_url", FEED);
+  vi.mocked(http).mockImplementation(async () => new Response(ICS));
+  start();
+  await waitFor(() => expect(http).toHaveBeenCalledTimes(1));
+  await user.keyboard("{Control>}n{/Control}");
+  expect(await screen.findByRole("heading", { level: 1, name: "Add" })).toBeVisible();
+  await user.keyboard("{Meta>}s{/Meta}");
+  await waitFor(() => expect(http).toHaveBeenCalledTimes(2));
+});
+
+test("export writes a file, and importing one back shows its data", async () => {
+  await saveAssignment(db, { courseId: null, title: "Moved over", description: "", dueAt: "2026-01-05", weight: null });
+  const first = start();
+  await nav("Settings");
+  await click("Export settings");
+  await waitFor(() => expect(saveTextFile).toHaveBeenCalled());
+  const [name, text] = vi.mocked(saveTextFile).mock.calls[0];
+  expect(name).toBe("helpmi-2026-01-05.helpmi");
+  first.unmount();
+  db = await openTestDb();
+  start();
+  await nav("Settings");
+  await user.upload(await screen.findByLabelText("Import settings"), new File([text], name));
+  await click("Merge");
+  expect(await screen.findByText("Imported 1 item.")).toBeVisible();
+  await nav("Today");
+  expect(await screen.findByText("Moved over")).toBeVisible();
+});

@@ -5,10 +5,10 @@ import { type AiConfig, complete, type Http } from "./client";
 
 const today = () => new Date().toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" });
 
-/** Asks the AI for the assignments in a syllabus, given as text or a picture. Nothing is saved. */
+/** Asks the AI for the assignments in a syllabus. Nothing is saved. */
 export async function extractAssignments(
   config: AiConfig,
-  source: { text: string; image?: string },
+  syllabus: string,
   courseCodes: string[],
   http: Http,
 ): Promise<AssignmentDraft[]> {
@@ -20,8 +20,7 @@ Answer with a JSON array and nothing else: [{"title": "", "due_date": "YYYY-MM-D
 Use null for anything not stated. Never guess a date. "weight" is the percent of the final grade for that one item.
 Today is ${today()}. If a date has no year, use the one that fits the syllabus's term.
 The student's courses: ${courseCodes.join(", ") || "none yet"}. Use one of these for "course" when it matches.`,
-      text: source.text || "The syllabus is in the picture.",
-      image: source.image,
+      text: syllabus,
     },
     http,
   );

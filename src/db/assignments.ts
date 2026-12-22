@@ -36,7 +36,7 @@ export async function listAssignments(db: Db, filter: { courseId?: string } = {}
   return rows.sort((a, b) => dueOrder(a) - dueOrder(b));
 }
 
-export async function saveAssignment(db: Db, input: AssignmentInput, id?: string): Promise<Assignment> {
+export async function saveAssignment(db: Db, input: AssignmentInput, id?: string, source: Assignment["source"] = "manual"): Promise<Assignment> {
   const title = input.title.trim();
   if (!title) throw new Error("Title is required");
   const values = [input.courseId, title, input.description, input.dueAt, input.weight, new Date().toISOString()];
@@ -49,9 +49,9 @@ export async function saveAssignment(db: Db, input: AssignmentInput, id?: string
     );
   } else {
     await db.execute(
-      `INSERT INTO assignments (course_id, title, description, due_at, weight, updated_at, id)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [...values, savedId],
+      `INSERT INTO assignments (course_id, title, description, due_at, weight, updated_at, id, source)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [...values, savedId, source],
     );
   }
   const [saved] = await db.select<Assignment>(`${SELECT} AND a.id = ?`, [savedId]);

@@ -2,6 +2,12 @@ const pad = (n: number) => String(n).padStart(2, "0");
 const hasTime = (dueAt: string) => dueAt.includes("T");
 export const toLocalDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
+/** "13:05" as "1:05pm". */
+export function formatTime(time: string): string {
+  const [hour, minute] = time.split(":").map(Number);
+  return `${hour % 12 || 12}:${pad(minute)}${hour < 12 ? "am" : "pm"}`;
+}
+
 /** The moment something is due. Without a time, that is the end of the local day. */
 export function dueInstant(dueAt: string): Date {
   return new Date(hasTime(dueAt) ? dueAt : `${dueAt}T23:59:59.999`);
@@ -22,7 +28,7 @@ export function formatDue(dueAt: string | null, now: Date): string {
     ? due.toLocaleDateString("en-US", { weekday: "short" })
     : due.toLocaleDateString("en-US", { month: "short", day: "numeric" });
   if (!hasTime(dueAt)) return `Due ${day}`;
-  const time = `${due.getHours() % 12 || 12}:${pad(due.getMinutes())}${due.getHours() < 12 ? "am" : "pm"}`;
+  const time = formatTime(`${due.getHours()}:${due.getMinutes()}`);
   return `Due ${day}${isNear ? " " : ", "}${time}`;
 }
 

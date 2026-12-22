@@ -5,7 +5,7 @@ interface Named {
   course: string;
 }
 export type SmartItem =
-  | (Named & { type: "assignment"; date: string; time: string })
+  | (Named & { type: "assignment"; date: string; time: string; weight?: number | null })
   | (Named & { type: "exam"; date: string })
   | (Named & { type: "event"; days: number[]; startTime: string; endTime: string; startDate: string; endDate: string });
 

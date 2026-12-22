@@ -1,13 +1,35 @@
+import { listSessions } from "../db/sessions";
+import { toLocalDate } from "../domain/due";
+import { currentStreak } from "../domain/streak";
 import { NavIcon } from "./NavIcon";
 import { type Go, NAV_ITEMS, type NavScreen } from "./routes";
+import { useQuery } from "./store";
 
 type Props = { current: NavScreen; go: Go };
+
+function Streak() {
+  const sessions = useQuery(listSessions) ?? [];
+  const streak = currentStreak(
+    sessions.map((s) => s.date),
+    toLocalDate(new Date()),
+  );
+  return (
+    <div className="mt-auto border-t border-line px-3 pt-4 pb-6">
+      <p className="text-[13px] font-medium text-muted">{streak} day streak</p>
+      <div aria-hidden="true" className="mt-2.5 flex gap-1.5">
+        {Array.from({ length: 7 }, (_, i) => (
+          <span key={i} className={`size-2 rounded-full ${i < streak ? "bg-accent" : "bg-line"}`} />
+        ))}
+      </div>
+    </div>
+  );
+}
 
 export function Sidebar({ current, go }: Props) {
   return (
     <nav aria-label="Main" className="flex w-60 shrink-0 flex-col gap-1 border-r border-line bg-surface px-4 pt-6">
       <div className="mb-6 flex items-center gap-2.5 px-3">
-        <span aria-hidden="true" className="grid size-7.5 place-items-center rounded-lg bg-accent text-[17px] font-bold text-white">
+        <span aria-hidden="true" className="grid size-7.5 place-items-center rounded-lg bg-accent text-[17px] font-bold text-on-accent">
           H
         </span>
         <span className="text-[19px] font-bold tracking-tight">Helpmi</span>
@@ -24,6 +46,7 @@ export function Sidebar({ current, go }: Props) {
           {item.label}
         </button>
       ))}
+      <Streak />
     </nav>
   );
 }

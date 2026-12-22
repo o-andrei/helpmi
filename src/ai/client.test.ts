@@ -18,14 +18,6 @@ test("sends the prompt and returns the answer", async () => {
     ],
   });
 });
-test("attaches an image", async () => {
-  const http = vi.fn(async (_url: string, _init?: RequestInit) => reply("ok"));
-  await complete(config, { system: "s", text: "Read this", image: "data:image/png;base64,AA" }, http);
-  expect(JSON.parse(http.mock.calls[0][1]?.body as string).messages[1].content).toEqual([
-    { type: "text", text: "Read this" },
-    { type: "image_url", image_url: { url: "data:image/png;base64,AA" } },
-  ]);
-});
 test("local servers need no key", async () => {
   const http = vi.fn(async (_url: string, _init?: RequestInit) => reply("ok"));
   await complete({ ...config, apiKey: "" }, { system: "s", text: "t" }, http);

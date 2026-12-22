@@ -1,11 +1,36 @@
 # Helpmi
 
-A local-first desktop study app for Mac and Windows. Built with Tauri 2, React, TypeScript, Tailwind and SQLite.
+A desktop study app for Mac and Windows. Everything is stored on your computer, with no account.
 
-Needs Node 22+ and [Rust](https://rustup.rs).
+- **Today and Calendar:** what is due this week (through Monday morning), classes and exams.
+- **Canvas sync:** paste your calendar feed link in Settings. In Canvas it is under Calendar > Calendar Feed. Helpmi syncs when it opens, or with Cmd/Ctrl+S.
+- **Add:** type a sentence such as "BIO 101 lecture MWF 10:15-11:05, Sep 3 to Dec 10", or upload a syllabus. You check everything before it is saved. Cmd/Ctrl+N opens it.
+- **Exams:** add lecture material and practice exams (PDF, PPTX, DOCX, TXT or images) and get flashcards, notes, practice questions, a concept map and a walkthrough.
+- **Study log:** record what you learned and keep a streak.
+- **Move to another computer:** export a `.helpmi` file in Settings and import it there.
+
+## Install
+
+Download the `.dmg` (Mac) or `.exe` (Windows) from Releases. The app is not signed with a paid certificate, so the first launch shows a warning:
+
+- **Mac:** open Helpmi once and close the warning, then go to System Settings > Privacy & Security and choose **Open Anyway**.
+- **Windows:** choose **More info**, then **Run anyway**.
+
+## AI features
+
+These are optional and need your own API key from OpenAI, Google Gemini, OpenRouter or another OpenAI-compatible service, or a local model through Ollama. The text you ask the AI to read is sent to that provider. Images and scans are turned into text on your computer first.
+
+The API key and Canvas link are kept unencrypted in the app's database on your computer. They are never included in exports.
+
+## Development
+
+Built with Tauri 2, React, TypeScript, Tailwind and SQLite. Needs Node 22+ and [Rust](https://rustup.rs).
 
     npm install
     npm run tauri dev     # run the app
     npm test              # run the tests
     npm run tauri build   # build installers for this OS
 
+To release, set the version in `src-tauri/tauri.conf.json`, then push a matching tag such as `v0.1.0`. GitHub Actions builds the installers into a draft release.
+
+Database changes go in a new file in `src-tauri/migrations`, listed in `src-tauri/src/lib.rs`. Never edit a migration that has shipped.

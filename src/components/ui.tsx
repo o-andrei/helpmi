@@ -36,7 +36,7 @@ export function Section({ title, aside, children }: { title: string; aside?: Rea
 }
 
 const BUTTONS = {
-  primary: "border-accent bg-accent text-white hover:opacity-90",
+  primary: "border-accent bg-accent text-on-accent hover:opacity-90",
   secondary: "border-line bg-surface text-accent hover:bg-accent-soft",
   danger: "border-line bg-surface text-danger hover:bg-canvas",
 };
@@ -111,7 +111,7 @@ export function Checkbox({ label, checked, onChange }: { label: string; checked:
         className="size-[18px] cursor-pointer appearance-none rounded-[5px] border-[1.5px] border-line-strong bg-surface checked:border-accent checked:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       />
       {checked && (
-        <svg aria-hidden="true" viewBox="0 0 18 18" className="pointer-events-none absolute size-[18px]" fill="none" stroke="white" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <svg aria-hidden="true" viewBox="0 0 18 18" className="pointer-events-none absolute size-[18px] text-on-accent" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
           <path d="M4.5 9.2l3 3 6-6.4" />
         </svg>
       )}

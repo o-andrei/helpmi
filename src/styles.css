@@ -4,16 +4,29 @@
 /* The colors of the design. */
 @theme {
   --font-sans: "Inter Variable", system-ui, sans-serif;
-  --color-canvas: #f7f8fa;
-  --color-surface: #ffffff;
-  --color-line: #eceef1;
-  --color-line-strong: #d4d7db;
-  --color-ink: #1a1d21;
-  --color-muted: #6b7280;
-  --color-accent: #4f46e5;
-  --color-accent-soft: #eef0fd;
-  --color-today: #f7f8fe;
-  --color-danger: #dc2626;
+  --color-canvas: light-dark(#f7f8fa, #14161a);
+  --color-surface: light-dark(#ffffff, #1c1f24);
+  --color-line: light-dark(#eceef1, #2b2f36);
+  --color-line-strong: light-dark(#d4d7db, #4b515c);
+  --color-ink: light-dark(#1a1d21, #eceef1);
+  --color-muted: light-dark(#6b7280, #9ca3af);
+  --color-accent: light-dark(#4f46e5, #a5b4fc);
+  --color-on-accent: light-dark(#ffffff, #1a1d21);
+  --color-accent-soft: light-dark(#eef0fd, #2a2d4a);
+  --color-drop-line: light-dark(#c1bff3, #5b5f9c);
+  --color-today: light-dark(#f7f8fe, #20233a);
+  --color-danger: light-dark(#dc2626, #f87171);
+}
+
+/* The dark palette is not from the designs, which only cover light. */
+:root {
+  color-scheme: light dark;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 body {
