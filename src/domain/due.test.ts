@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { formatDue, localDateOf } from "./due";
+import { bucketFor, endOfThisWeek, formatDue, localDateOf } from "./due";
 
 const monday = new Date(2026, 0, 5, 9, 0);
 
@@ -19,4 +19,29 @@ test.each([
   [null, "No due date"],
 ])("formats %s as %s", (dueAt, label) => {
   expect(formatDue(dueAt, monday)).toBe(label);
+});
+
+test.each([
+  ["Monday morning", new Date(2026, 0, 5, 9), new Date(2026, 0, 12, 12)],
+  ["Monday afternoon", new Date(2026, 0, 5, 15), new Date(2026, 0, 12, 12)],
+  ["Wednesday", new Date(2026, 0, 7, 9), new Date(2026, 0, 12, 12)],
+  ["Saturday", new Date(2026, 0, 10, 9), new Date(2026, 0, 12, 12)],
+  ["Sunday", new Date(2026, 0, 11, 23, 30), new Date(2026, 0, 12, 12)],
+  ["the end of a month", new Date(2026, 0, 31, 9), new Date(2026, 1, 2, 12)],
+  ["a daylight-saving weekend", new Date(2026, 2, 7, 9), new Date(2026, 2, 9, 12)],
+])("this week ends at noon on the coming Monday, from %s", (_, now, end) => {
+  expect(endOfThisWeek(now)).toEqual(end);
+});
+
+const saturday = new Date(2026, 0, 10, 9, 0);
+test.each([
+  [null, "noDate"],
+  ["2026-01-10T16:59:00Z", "overdue"], // Sat 8:59am
+  ["2026-01-09", "overdue"],
+  ["2026-01-10", "today"],
+  ["2026-01-12T17:00:00Z", "thisWeek"], // Mon 9am
+  ["2026-01-12T20:00:00Z", "later"], // Mon noon
+  ["2026-01-12", "later"], // Mon, no time: due by end of day
+])("on Saturday, %s is %s", (dueAt, bucket) => {
+  expect(bucketFor(dueAt, saturday)).toBe(bucket);
 });

@@ -25,3 +25,19 @@ export function formatDue(dueAt: string | null, now: Date): string {
   const time = `${due.getHours() % 12 || 12}:${pad(due.getMinutes())}${due.getHours() < 12 ? "am" : "pm"}`;
   return `Due ${day}${isNear ? " " : ", "}${time}`;
 }
+
+/** "This week" runs until noon on the coming Monday. On a Monday, that is the next one. */
+export function endOfThisWeek(now: Date): Date {
+  const daysUntilMonday = (8 - now.getDay()) % 7 || 7;
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysUntilMonday, 12);
+}
+
+export type Bucket = "overdue" | "today" | "thisWeek" | "later" | "noDate";
+
+export function bucketFor(dueAt: string | null, now: Date): Bucket {
+  if (!dueAt) return "noDate";
+  const due = dueInstant(dueAt);
+  if (due < now) return "overdue";
+  if (localDateOf(dueAt) === toLocalDate(now)) return "today";
+  return due < endOfThisWeek(now) ? "thisWeek" : "later";
+}
