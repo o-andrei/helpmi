@@ -3,12 +3,18 @@ use tauri_plugin_sql::{Migration, MigrationKind};
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // Never edit a migration that has shipped; add a new numbered file instead.
-    let migrations = vec![Migration {
-        version: 1,
-        description: "init",
-        sql: include_str!("../migrations/0001_init.sql"),
+    let migrations = [
+        (1, "init", include_str!("../migrations/0001_init.sql")),
+        (2, "study", include_str!("../migrations/0002_study.sql")),
+    ]
+    .into_iter()
+    .map(|(version, description, sql)| Migration {
+        version,
+        description,
+        sql,
         kind: MigrationKind::Up,
-    }];
+    })
+    .collect();
 
     tauri::Builder::default()
         .plugin(
