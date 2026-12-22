@@ -11,9 +11,16 @@ export async function getSetting(db: Db, key: SettingKey): Promise<string | null
   return (await getSettings(db))[key] ?? null;
 }
 
-export async function setSetting(db: Db, key: SettingKey, value: string): Promise<void> {
-  await db.execute("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", [
-    key,
-    value,
-  ]);
+/** Saves settings in one statement, so a provider's address and key can never get out of step. */
+export async function saveSettings(db: Db, values: Partial<Record<SettingKey, string>>): Promise<void> {
+  const entries = Object.entries(values);
+  await db.execute(
+    `INSERT INTO settings (key, value) VALUES ${entries.map(() => "(?, ?)").join(", ")}
+     ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
+    entries.flat(),
+  );
+}
+
+export function setSetting(db: Db, key: SettingKey, value: string): Promise<void> {
+  return saveSettings(db, { [key]: value });
 }

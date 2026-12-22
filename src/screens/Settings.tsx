@@ -5,7 +5,7 @@ import { useTask } from "../app/useTask";
 import { listModels, PROVIDERS } from "../ai/client";
 import { FileInput } from "../components/FilePicker";
 import { Button, Card, Dialog, ErrorText, Field, fieldClass, PageHeader, Segmented } from "../components/ui";
-import { getSettings, type SettingKey, setSetting } from "../db/settings";
+import { getSettings, saveSettings, type SettingKey } from "../db/settings";
 import { exportData, importData } from "../db/transfer";
 import { ago } from "../domain/ago";
 import { toLocalDate } from "../domain/due";
@@ -26,11 +26,16 @@ let writes: Promise<void> = Promise.resolve();
 
 function useSave() {
   const { db, changed } = useStore();
+  const [, setState] = useState<null>(null);
   return (values: Values) => {
-    writes = writes.then(async () => {
-      for (const [key, value] of Object.entries(values)) await setSetting(db, key as SettingKey, value);
-      changed();
-    });
+    writes = writes
+      .then(() => saveSettings(db, values))
+      .then(changed, (error: unknown) =>
+        // Throwing while rendering hands the error to the ErrorBoundary.
+        setState(() => {
+          throw error;
+        }),
+      );
     return writes;
   };
 }
@@ -116,6 +121,8 @@ function Appearance({ saved }: { saved: Values }) {
   );
 }
 
+const originOf = (url: string) => (URL.canParse(url) ? new URL(url).origin : "");
+
 function AiInsert({ saved }: { saved: Values }) {
   const save = useSave();
   const { busy, error, run } = useTask();
@@ -130,8 +137,9 @@ function AiInsert({ saved }: { saved: Values }) {
     setForm({ ...form, ...patch });
     void save({ ai_base_url: form.ai_base_url, ...patch });
   };
-  // A key belongs to one provider, so it must never be sent to the next one.
-  const changeProvider = (url: string) => {
+  // A key belongs to one server, so it must never be sent to another one.
+  const changeAddress = (url: string) => {
+    if (originOf(url) === originOf(form.ai_base_url)) return set({ ai_base_url: url });
     setModels([]);
     set({ ai_base_url: url, ai_api_key: "", ai_model: "" });
   };
@@ -142,7 +150,7 @@ function AiInsert({ saved }: { saved: Values }) {
       <div className="flex flex-col gap-4">
         <div className="flex gap-4">
           <Field label="Provider">
-            <select className={fieldClass} value={isListed ? form.ai_base_url : "other"} onChange={(e) => changeProvider(e.target.value === "other" ? "https://" : e.target.value)}>
+            <select className={fieldClass} value={isListed ? form.ai_base_url : "other"} onChange={(e) => changeAddress(e.target.value === "other" ? "https://" : e.target.value)}>
               {PROVIDERS.map(([url, name]) => (
                 <option key={url} value={url}>
                   {name}
@@ -153,7 +161,7 @@ function AiInsert({ saved }: { saved: Values }) {
           </Field>
           {!isListed && (
             <Field label="Address">
-              <input className={fieldClass} value={form.ai_base_url} onChange={(e) => set({ ai_base_url: e.target.value.trim() })} />
+              <input className={fieldClass} value={form.ai_base_url} onChange={(e) => changeAddress(e.target.value.trim())} />
             </Field>
           )}
         </div>

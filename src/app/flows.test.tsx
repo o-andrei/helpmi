@@ -237,3 +237,15 @@ test("export writes a file, and importing one back shows its data", async () => 
   await nav("Today");
   expect(await screen.findByText("Moved over")).toBeVisible();
 });
+
+test("a key never follows an edited address to another server", async () => {
+  await setUpAi();
+  await setSetting(db, "ai_base_url", "https://one.example/v1");
+  start();
+  await nav("Settings");
+  const address = await screen.findByLabelText("Address");
+  await user.type(address, "beta");
+  await waitFor(async () => expect(await getSettings(db)).toMatchObject({ ai_base_url: "https://one.example/v1beta", ai_api_key: "sk-test" }));
+  await user.clear(address);
+  await waitFor(async () => expect(await getSettings(db)).toMatchObject({ ai_base_url: "", ai_api_key: "", ai_model: "" }));
+});
