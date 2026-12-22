@@ -1,6 +1,6 @@
 const pad = (n: number) => String(n).padStart(2, "0");
 const hasTime = (dueAt: string) => dueAt.includes("T");
-const toLocalDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const toLocalDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
 /** The moment something is due. Without a time, that is the end of the local day. */
 export function dueInstant(dueAt: string): Date {
@@ -40,4 +40,17 @@ export function bucketFor(dueAt: string | null, now: Date): Bucket {
   if (due < now) return "overdue";
   if (localDateOf(dueAt) === toLocalDate(now)) return "today";
   return due < endOfThisWeek(now) ? "thisWeek" : "later";
+}
+
+/** Combines form fields into a stored due_at. */
+export function toDueAt(date: string, time: string): string | null {
+  if (!date) return null;
+  return time ? new Date(`${date}T${time}`).toISOString().replace(/\.\d+Z$/, "Z") : date;
+}
+
+/** The reverse of toDueAt, for editing. */
+export function splitDueAt(dueAt: string | null): { date: string; time: string } {
+  if (!dueAt) return { date: "", time: "" };
+  const due = dueInstant(dueAt);
+  return { date: localDateOf(dueAt), time: hasTime(dueAt) ? `${pad(due.getHours())}:${pad(due.getMinutes())}` : "" };
 }

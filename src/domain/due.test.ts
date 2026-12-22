@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { bucketFor, endOfThisWeek, formatDue, localDateOf } from "./due";
+import { bucketFor, endOfThisWeek, formatDue, localDateOf, splitDueAt, toDueAt } from "./due";
 
 const monday = new Date(2026, 0, 5, 9, 0);
 
@@ -44,4 +44,13 @@ test.each([
   ["2026-01-12", "later"], // Mon, no time: due by end of day
 ])("on Saturday, %s is %s", (dueAt, bucket) => {
   expect(bucketFor(dueAt, saturday)).toBe(bucket);
+});
+
+test("a date and time become a UTC due time, and split back", () => {
+  expect(toDueAt("2026-01-06", "23:59")).toBe("2026-01-07T07:59:00Z");
+  expect(toDueAt("2026-01-06", "")).toBe("2026-01-06");
+  expect(toDueAt("", "10:00")).toBeNull();
+  expect(splitDueAt("2026-01-07T07:59:00Z")).toEqual({ date: "2026-01-06", time: "23:59" });
+  expect(splitDueAt("2026-01-06")).toEqual({ date: "2026-01-06", time: "" });
+  expect(splitDueAt(null)).toEqual({ date: "", time: "" });
 });

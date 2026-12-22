@@ -7,10 +7,13 @@
   --color-canvas: #f7f8fa;
   --color-surface: #ffffff;
   --color-line: #eceef1;
+  --color-line-strong: #d4d7db;
   --color-ink: #1a1d21;
   --color-muted: #6b7280;
   --color-accent: #4f46e5;
   --color-accent-soft: #eef0fd;
+  --color-today: #f7f8fe;
+  --color-danger: #dc2626;
 }
 
 body {
