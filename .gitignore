@@ -3,3 +3,7 @@ dist/
 *.local
 .env*
 .DS_Store
+*.log
+.vscode/*
+!.vscode/extensions.json
+.idea
