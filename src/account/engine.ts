@@ -27,6 +27,8 @@ interface Known {
   name: string;
   id: string;
   version: number;
+  /** Counted inside the encrypted item, so the server cannot pass off an old one as new. */
+  revision: number;
   /** The row's updated_at when it was last the same as online, or "" when it must be sent. */
   synced_at: string;
 }
@@ -66,27 +68,28 @@ async function writeRows(db: Db, table: Table, rows: (Row & { seen: string | nul
 async function remember(db: Db, known: Known[]): Promise<void> {
   if (!known.length) return;
   await db.execute(
-    `INSERT INTO sync_items (name, id, version, synced_at)
-     SELECT json_extract(value, '$.name'), json_extract(value, '$.id'), json_extract(value, '$.version'), json_extract(value, '$.synced_at')
+    `INSERT INTO sync_items (name, id, version, revision, synced_at)
+     SELECT json_extract(value, '$.name'), json_extract(value, '$.id'), json_extract(value, '$.version'),
+            json_extract(value, '$.revision'), json_extract(value, '$.synced_at')
      FROM json_each(?) WHERE true
-     ON CONFLICT (name) DO UPDATE SET id = excluded.id, version = excluded.version, synced_at = excluded.synced_at`,
+     ON CONFLICT (name) DO UPDATE SET id = excluded.id, version = excluded.version, revision = excluded.revision, synced_at = excluded.synced_at`,
     [JSON.stringify(known)],
   );
 }
 
 /** Reads an opened item. Null when it is not something Helpmi keeps. */
-function readItem(text: string): { table: Table; row: Row } | null {
+function readItem(text: string): { table: Table; row: Row; revision: number } | null {
   const item: unknown = JSON.parse(text);
   if (!isObject(item)) return null;
   if (Number(item.format) > FORMAT) throw new Error("Another computer uses a newer version of Helpmi. Update this one to sync.");
   const { table, row } = item;
   if (!TABLE_NAMES.includes(table as Table) || !isObject(row) || typeof row.id !== "string" || typeof row.updated_at !== "string") return null;
-  return { table: table as Table, row: row as Row };
+  return { table: table as Table, row: row as Row, revision: Number(item.revision) || 0 };
 }
 
 /** Brings what changed online into this computer. `isComplete` is false when the user edited something meanwhile. */
 async function applyItems(db: Db, crypto: Crypto, key: string, items: Versioned[]): Promise<{ isComplete: boolean; wrote: boolean }> {
-  const byId = new Map((await db.select<Known>("SELECT name, id, version, synced_at FROM sync_items")).map((k) => [k.id, k]));
+  const byId = new Map((await db.select<Known>("SELECT name, id, version, revision, synced_at FROM sync_items")).map((k) => [k.id, k]));
   // This computer's own changes can come back too.
   const news = items.filter((item) => (byId.get(item.id)?.version ?? 0) < item.version);
   const texts = news.length ? await crypto.openItems(key, news.map(({ id, data }) => ({ id, data }))) : [];
@@ -95,10 +98,11 @@ async function applyItems(db: Db, crypto: Crypto, key: string, items: Versioned[
   const incoming = news.flatMap((item, i) => {
     const text = texts[i];
     const known = byId.get(item.id);
-    // Our own copy replaces a damaged one.
-    if (text === null && known) damaged.push({ ...known, version: item.version, synced_at: "" });
     const read = text === null ? null : readItem(text);
-    return read ? [{ ...read, item, known, name: nameOf(read.table, read.row) }] : [];
+    const isOld = read && known && read.revision <= known.revision;
+    // Our own copy replaces one that is damaged or was brought back from the past.
+    if (known && (text === null || isOld)) damaged.push({ ...known, version: item.version, synced_at: "" });
+    return read && !isOld ? [{ ...read, item, known, name: nameOf(read.table, read.row) }] : [];
   });
   await remember(db, damaged);
 
@@ -108,12 +112,12 @@ async function applyItems(db: Db, crypto: Crypto, key: string, items: Versioned[
   for (const table of TABLE_NAMES) {
     const changes = incoming.filter((c) => c.table === table);
     const local = await readRows(db, table, changes.map((c) => c.name));
-    const results = changes.map(({ item, known, name, row }) => {
+    const results = changes.map(({ item, known, name, row, revision }) => {
       const mine = local.get(name);
       const theirs = mine ? { ...row, id: mine.id } : row;
       const isUntouched = !mine || known?.synced_at === mine.updated_at;
       const result = isUntouched ? theirs : mergeRows(table, mine, theirs, !known);
-      const now: Known = { name, id: item.id, version: item.version, synced_at: result === theirs ? theirs.updated_at : "" };
+      const now: Known = { name, id: item.id, version: item.version, revision, synced_at: result === theirs ? theirs.updated_at : "" };
       return { now, write: result === mine ? null : { ...result, seen: mine?.updated_at ?? null } };
     });
     const written = await writeRows(db, table, results.flatMap((r) => r.write ?? []));
@@ -127,9 +131,9 @@ async function applyItems(db: Db, crypto: Crypto, key: string, items: Versioned[
 
 /** Rows that differ from what was last seen online. */
 const listChanges = (db: Db) =>
-  db.select<{ table: Table; name: string; version: number }>(
+  db.select<{ table: Table; name: string; version: number; revision: number }>(
     TABLE_NAMES.map(
-      (table) => `SELECT '${table}' AS "table", ${nameSql(table)} AS name, COALESCE(k.version, 0) AS version
+      (table) => `SELECT '${table}' AS "table", ${nameSql(table)} AS name, COALESCE(k.version, 0) AS version, COALESCE(k.revision, 0) + 1 AS revision
                   FROM ${table} AS t LEFT JOIN sync_items AS k ON k.name = ${nameSql(table)}
                   WHERE k.synced_at IS NULL OR k.synced_at <> t.updated_at`,
     ).join("\nUNION ALL\n"),
@@ -137,13 +141,13 @@ const listChanges = (db: Db) =>
 
 async function pushChanges(db: Db, remote: Remote, crypto: Crypto, key: string) {
   const changes = await listChanges(db);
-  const waiting: { name: string; version: number; updatedAt: string; text: string }[] = [];
+  const waiting: { name: string; version: number; revision: number; updatedAt: string; text: string }[] = [];
   for (const table of TABLE_NAMES) {
     const mine = changes.filter((c) => c.table === table);
     const rows = await readRows(db, table, mine.map((c) => c.name));
-    for (const { name, version } of mine) {
+    for (const { name, version, revision } of mine) {
       const row = rows.get(name);
-      if (row) waiting.push({ name, version, updatedAt: row.updated_at, text: JSON.stringify({ format: FORMAT, table, row }) });
+      if (row) waiting.push({ name, version, revision, updatedAt: row.updated_at, text: JSON.stringify({ format: FORMAT, table, row, revision }) });
     }
   }
 
@@ -165,7 +169,7 @@ async function pushChanges(db: Db, remote: Remote, crypto: Crypto, key: string) 
       db,
       sent.flatMap(({ item, change }) => {
         const version = saved.get(item.id);
-        return version === undefined ? [] : [{ name: change.name, id: item.id, version, synced_at: change.updatedAt }];
+        return version === undefined ? [] : [{ name: change.name, id: item.id, version, revision: change.revision, synced_at: change.updatedAt }];
       }),
     );
     versions.push(...saved.values());

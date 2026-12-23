@@ -189,6 +189,17 @@ test("a damaged item is replaced by a good copy, and does not stop the rest", as
   expect(await titles(pc)).toEqual(["Lab"]);
 });
 
+test("an old item brought back by the server is refused and replaced", async () => {
+  const { id } = await saveCourse(mac, course("Old"));
+  await sync(mac, pc);
+  const [old] = [...online.items.values()];
+  await saveCourse(mac, course("New"), id);
+  await sync(mac, pc);
+  await online.remote.push([{ ...old, base: 2 }]);
+  await sync(pc, mac);
+  for (const db of [mac, pc]) expect((await listCourses(db))[0].name).toBe("New");
+});
+
 test("many items arrive whole, and one that is too large is counted, not fatal", async () => {
   const exam = await saveExam(mac, { name: "Mid", courseId: null, examDate: null });
   for (let i = 0; i < 230; i++) await saveAssignment(mac, { ...plain, title: `A${i}` });

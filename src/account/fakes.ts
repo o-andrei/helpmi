@@ -1,5 +1,6 @@
 import type { Crypto, Locked } from "./crypto";
 import type { Remote } from "./engine";
+import { type Server, ServerError, type Session, SignedOutError } from "./server";
 
 const hide = (text: string) => btoa(encodeURIComponent(text));
 const show = (text: string) => decodeURIComponent(atob(text));
@@ -57,4 +58,144 @@ export function fakeRemote() {
     },
   };
   return { remote, items, calls };
+}
+
+interface FakeUser {
+  email: string;
+  password: string;
+  isConfirmed: boolean;
+  keys: { password_key: string; recovery_key: string; old_password_key: string | null } | null;
+  online: ReturnType<typeof fakeRemote>;
+  factor: { id: string; status: string } | null;
+  nextEmail: string | null;
+  isAllowed: boolean;
+}
+
+/** Keeps accounts in memory with the same rules as the real server. Every emailed or authenticator code is 123456. */
+export function fakeServer() {
+  const users = new Map<string, FakeUser>();
+  const sessions = new Map<string, { user: FakeUser; isComplete: boolean; device: string }>();
+  let count = 0;
+  const fail = (code: string) => new ServerError(code, code);
+  const open = (user: FakeUser, isComplete = !user.factor || user.factor.status !== "verified"): Session => {
+    const id = `s${++count}`;
+    sessions.set(id, { user, isComplete, device: `Device ${id}` });
+    return { access: id, refresh: id, expiresAt: Date.now() + 3_600_000, factorId: isComplete ? null : (user.factor?.id ?? null) };
+  };
+  const find = ({ access }: Session) => {
+    const session = sessions.get(access);
+    if (!session) throw new SignedOutError();
+    return session;
+  };
+  const complete = (session: Session) => {
+    const found = find(session);
+    if (!found.isComplete) throw fail("insufficient_aal");
+    return found.user;
+  };
+  const byEmail = (email: string) => [...users.values()].find((u) => u.email === email);
+  const checkCode = (code: string) => {
+    if (code !== "123456") throw new ServerError("otp_expired", "This code is wrong or too old.");
+  };
+  const server: Server = {
+    signUp: async (email, password) => {
+      if (!byEmail(email)) users.set(email, { email, password, isConfirmed: false, keys: null, online: fakeRemote(), factor: null, nextEmail: null, isAllowed: false });
+      return null;
+    },
+    signIn: async (email, password) => {
+      const user = byEmail(email);
+      if (user?.password !== password) throw new ServerError("invalid_credentials", "The email or password is not right.");
+      if (!user.isConfirmed) throw new ServerError("email_not_confirmed", "Confirm your email first. Type the code we sent you.");
+      return open(user);
+    },
+    refresh: async (session) => (find(session), session),
+    signOut: async (session, scope) => {
+      const { user } = find(session);
+      for (const [id, s] of sessions) if (s.user === user && (scope === "global" || (id === session.access) === (scope === "local"))) sessions.delete(id);
+      return null;
+    },
+    sendReset: async () => null,
+    sendSignUpCode: async () => null,
+    verifyCode: async (type, email, code) => {
+      checkCode(code);
+      const user = [...users.values()].find((u) => u.email === email || u.nextEmail === email);
+      if (!user) throw new ServerError("otp_expired", "This code is wrong or too old.");
+      if (type === "signup") user.isConfirmed = true;
+      if (type === "email_change" && user.nextEmail === email) user.email = email;
+      return open(user);
+    },
+    user: async (session) => {
+      const { user } = find(session);
+      return { email: user.email, factors: user.factor ? [user.factor] : [] };
+    },
+    updateUser: async (session, values) => {
+      const user = complete(session);
+      if (user.keys && !user.isAllowed) throw fail("42501");
+      if (values.email) user.nextEmail = values.email;
+      if (values.password) {
+        user.password = values.password;
+        for (const [id, s] of sessions) if (s.user === user && id !== session.access) sessions.delete(id);
+      }
+      return null;
+    },
+    startTwoStep: async (session) => {
+      const user = complete(session);
+      if (user.keys && !user.isAllowed) throw fail("42501");
+      user.factor = { id: "f1", status: "unverified" };
+      return { id: "f1", totp: { qr_code: "<svg xmlns='http://www.w3.org/2000/svg'/>", secret: "SECRET" } };
+    },
+    passTwoStep: async (session, _factorId, code) => {
+      const { user } = find(session);
+      if (code !== "123456") throw new ServerError("mfa_verification_failed", "This authenticator code is not right.");
+      if (user.factor) user.factor.status = "verified";
+      sessions.delete(session.access);
+      return open(user, true);
+    },
+    removeTwoStep: async (session) => {
+      complete(session).factor = null;
+      return null;
+    },
+    keys: async (session) => complete(session).keys,
+    createKeys: async (session, password_key, recovery_key) => {
+      complete(session).keys = { password_key, recovery_key, old_password_key: null };
+      return null;
+    },
+    changeKeys: async (session, keys) => {
+      const user = complete(session);
+      if (user.keys)
+        user.keys = {
+          password_key: keys.new_password_key ?? user.keys.password_key,
+          recovery_key: keys.new_recovery_key ?? user.keys.recovery_key,
+          old_password_key: keys.kept_password_key ?? user.keys.old_password_key,
+        };
+      return null;
+    },
+    allowChanges: async (session) => {
+      complete(session).isAllowed = true;
+      return null;
+    },
+    clearOldKey: async (session) => {
+      const user = complete(session);
+      if (user.keys) user.keys.old_password_key = null;
+      return null;
+    },
+    deleteAccount: async (session) => {
+      const user = complete(session);
+      for (const [key, u] of users) if (u === user) users.delete(key);
+      for (const [id, s] of sessions) if (s.user === user) sessions.delete(id);
+      return null;
+    },
+    devices: async (session) => {
+      const user = complete(session);
+      const now = new Date().toISOString();
+      return [...sessions].filter(([, s]) => s.user === user).map(([id, s]) => ({ id, device: s.device, signed_in_at: now, last_seen_at: now, is_this: id === session.access }));
+    },
+    signOutDevice: async (session, id) => (complete(session), sessions.delete(id), null),
+    version: async (session) => {
+      const found = sessions.get(session.access);
+      return found?.isComplete && found.user.keys ? found.user.online.remote.version() : null;
+    },
+    pull: async (session, after, limit) => complete(session).online.remote.pull(after, limit),
+    push: async (session, changes) => complete(session).online.remote.push(changes),
+  };
+  return { server, users, sessions };
 }
