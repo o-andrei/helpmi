@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery, useStore } from "../app/store";
 import { useTask } from "../app/useTask";
+import { copyText } from "../clipboard";
 import { listCourses } from "../db/courses";
 import { matchCourse } from "../domain/courseMatch";
 import { parseTemplate, templatePrompt } from "../ingest/smartInsert";
@@ -26,7 +27,7 @@ export function AnyAi() {
   const copy = () =>
     runCopy(async () => {
       try {
-        await navigator.clipboard.writeText(prompt);
+        await copyText(prompt);
       } catch {
         throw new Error("Could not copy. Select the prompt text and copy it yourself.");
       }

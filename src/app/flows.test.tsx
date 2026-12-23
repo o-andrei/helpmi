@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { copyText } from "../clipboard";
 import { listAssignments, saveAssignment } from "../db/assignments";
 import { listCourses, saveCourse } from "../db/courses";
 import type { Db } from "../db/db";
@@ -15,6 +16,7 @@ import { http } from "../http";
 import { saveTextFile } from "../files/saveFile";
 import { App } from "./App";
 
+vi.mock("../clipboard", () => ({ copyText: vi.fn(async () => {}) }));
 vi.mock("../http", () => ({ http: vi.fn() }));
 vi.mock("../ai/browserSignIn", async (original) => ({ ...(await original<object>()), openBrowser: vi.fn(), cancelSignIn: vi.fn() }));
 vi.mock("../files/saveFile", () => ({ saveTextFile: vi.fn(async () => true) }));
@@ -260,7 +262,7 @@ test("the prompt can be copied, and any AI's answer adds new courses with their 
   await click("Any AI app");
   await click("Copy prompt");
   expect(await screen.findByRole("button", { name: "Copied" })).toBeVisible();
-  expect(await navigator.clipboard.readText()).toContain('"assignments"');
+  expect(copyText).toHaveBeenCalledWith(expect.stringContaining('"assignments"'));
 
   await user.click(screen.getByLabelText("The AI's answer"));
   await user.paste(

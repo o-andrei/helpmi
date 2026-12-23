@@ -9,6 +9,7 @@
     "core:default",
     "sql:default",
     "sql:allow-execute",
+    "clipboard-manager:allow-write-text",
     "dialog:allow-save",
     "fs:allow-write-text-file",
     "opener:default",
