@@ -173,10 +173,10 @@ function Devices({ onClose, onSignedOut }: DialogProps & { onSignedOut: () => vo
       <ErrorText>{error}</ErrorText>
       <p className="mt-3 text-[13px] text-muted">A computer you sign out stops syncing. What it already has stays on it.</p>
       <div className="mt-6 flex justify-end gap-3">
-        <Button kind="danger" className="mr-auto" disabled={busy} onClick={() => run(async () => void (await account.signOutEverywhere(), onSignedOut()))}>
+        <Button onClick={onClose}>Close</Button>
+        <Button kind="danger" disabled={busy} onClick={() => run(async () => void (await account.signOutEverywhere(), onSignedOut()))}>
           Sign out everywhere
         </Button>
-        <Button onClick={onClose}>Close</Button>
       </div>
     </Dialog>
   );
@@ -209,10 +209,11 @@ function SignOut({ onClose, onSignedOut }: DialogProps & { onSignedOut: () => vo
       <Text>Your study data can stay on this computer, or be removed from it. Remove it if you share this computer. It stays in your account either way.</Text>
       <ErrorText>{error}</ErrorText>
       <div className="mt-6 flex justify-end gap-3">
-        <Button kind="danger" className="mr-auto" disabled={busy} onClick={() => leave(true)}>
+        {/* First, so Enter does not remove anything. */}
+        <Button onClick={onClose}>Cancel</Button>
+        <Button kind="danger" disabled={busy} onClick={() => leave(true)}>
           Remove it and sign out
         </Button>
-        <Button onClick={onClose}>Cancel</Button>
         <Button kind="primary" disabled={busy} onClick={() => leave(false)}>
           Keep it and sign out
         </Button>
