@@ -17,6 +17,7 @@ const NEW_CLIENT = "dynamic_agent_client";
 /** The account and client id are kept after signing out, because signing in again must reuse them. */
 interface Session {
   clientId: string;
+  /** Empty while a first sign-in is unfinished. */
   subject: string;
   email: string;
   accessToken?: string;
@@ -52,6 +53,13 @@ const postForm = (http: Http, url: string, values: Record<string, string>) =>
     throw new Error("Could not reach ChatGPT. Check your connection.");
   });
 
+/** The status and OpenAI's short code, such as "400 invalid_grant". Other text is left out, in case it is private. */
+async function errorCode(response: Response): Promise<string> {
+  const { error } = (await response.json().catch(() => ({}))) as { error?: string | { code?: string } };
+  const code = typeof error === "string" ? error : error?.code;
+  return code && /^[\w.-]{1,60}$/.test(code) ? `${response.status} ${code}` : `${response.status}`;
+}
+
 /** Checks who signed in: OpenAI's signature, and that the token was made for this app and this sign-in. */
 async function verifyIdToken(token: string, clientId: string, nonce: string, http: Http): Promise<{ sub: string; email?: string }> {
   try {
@@ -83,12 +91,15 @@ export async function signInChatGpt(db: Db, http: Http, browser: Browser, anothe
   const hostId = settings.chatgpt_host_id || `urn:uuid:${crypto.randomUUID()}`;
   if (!settings.chatgpt_host_id) await saveSettings(db, { chatgpt_host_id: hostId });
 
+  // A client kept from an unfinished sign-in gets one try. If that fails too, the next one starts over.
+  if (known && !known.subject) await saveSettings(db, { chatgpt_session: "" });
+
   const { verifier, challenge } = await createPkce();
   const [state, nonce] = [randomText(), randomText()];
   const redirect = "http://127.0.0.1:__PORT__/auth/callback";
   const { port, query } = await browser(
     `${ISSUER}/api/accounts/authorize?${new URLSearchParams({
-      ...(known ? { client_id: known.clientId, login_hint: known.email } : { client_id: NEW_CLIENT, agent_name_hint: "Helpmi" }),
+      ...(known ? { client_id: known.clientId, ...(known.email && { login_hint: known.email }) } : { client_id: NEW_CLIENT, agent_name_hint: "Helpmi" }),
       ext_agent_host_id: hostId,
       response_type: "code",
       redirect_uri: redirect,
@@ -114,10 +125,15 @@ export async function signInChatGpt(db: Db, http: Http, browser: Browser, anothe
     redirect_uri: redirect.replace("__PORT__", String(port)),
     resource: API,
   });
-  if (!response.ok) throw new Error("ChatGPT did not finish signing you in. Try again.");
+  if (!response.ok) {
+    const reason = await errorCode(response);
+    // OpenAI asks that the next try reuse the client it just issued.
+    if (!known) await saveSession(db, { clientId, subject: "", email: "" });
+    throw new Error(`ChatGPT did not finish signing you in (${reason}). Try again.`);
+  }
   const tokens = (await response.json()) as Tokens;
   const { sub, email = "" } = await verifyIdToken(tokens.id_token ?? "", clientId, nonce, http);
-  if (known && sub !== known.subject) throw new Error(`That is not the account you used before. Choose “Use another account” to switch.`);
+  if (known?.subject && sub !== known.subject) throw new Error(`That is not the account you used before. Choose “Use another account” to switch.`);
 
   const session = { clientId, subject: sub, email };
   if (!tokens.scope?.split(" ").includes(PLAN_SCOPE)) {
