@@ -54,7 +54,11 @@ export function AnyAi() {
             {copied ? "Copied" : "Copy prompt"}
           </Button>
         </div>
-        <ErrorText>{copyError}</ErrorText>
+        {copyError && (
+          <div className="mb-2">
+            <ErrorText>{copyError}</ErrorText>
+          </div>
+        )}
         <pre tabIndex={0} aria-label="Prompt" className="max-h-52 overflow-y-auto rounded-[10px] border border-line bg-canvas p-3.5 font-mono text-[13px] leading-5 whitespace-pre-wrap select-text">
           {prompt}
         </pre>
