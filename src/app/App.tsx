@@ -33,7 +33,7 @@ function Screen({ route, go }: { route: Route; go: Go }) {
     case "exam":
       return <ExamDetail key={route.examId} examId={route.examId} go={go} />;
     case "settings":
-      return <Settings />;
+      return <Settings route={route} />;
   }
 }
 

@@ -37,7 +37,7 @@ function SyncButton({ go, onSync }: Pick<Props, "go" | "onSync">) {
   const now = useNow();
   const status = syncing ? "Syncing…" : error ? "Not synced. See Settings" : syncedAt ? `Synced ${ago(new Date(syncedAt), now)}` : "Not synced yet";
   return (
-    <button type="button" disabled={syncing} onClick={() => (email ? void onSync() : go({ screen: "settings" }))} className={`${rowClass} mb-3 min-h-9 py-1 text-left`}>
+    <button type="button" disabled={syncing} onClick={() => (email ? void onSync() : go({ screen: "settings", part: "account" }))} className={`${rowClass} mb-3 min-h-9 py-1 text-left`}>
       <svg aria-hidden="true" viewBox="0 0 20 20" className="size-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
         <path d="M4 8.5A6.3 6.3 0 0 1 15.5 7M16 11.5A6.3 6.3 0 0 1 4.5 13M15.8 3.8V7h-3.2M4.2 16.2V13h3.2" />
       </svg>

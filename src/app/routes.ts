@@ -8,7 +8,7 @@ export const NAV_ITEMS = [
 ] as const;
 
 export type NavScreen = (typeof NAV_ITEMS)[number]["screen"];
-export type Route = { screen: NavScreen } | { screen: "course"; courseId: string } | { screen: "exam"; examId: string };
+export type Route = { screen: NavScreen; part?: "account" } | { screen: "course"; courseId: string } | { screen: "exam"; examId: string };
 export type Go = (route: Route) => void;
 
 /** The sidebar item to highlight for a route. */

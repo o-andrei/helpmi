@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { Route } from "../app/routes";
 import { useQuery, useStore } from "../app/store";
 import { useSync } from "../app/sync";
 import { useTask } from "../app/useTask";
@@ -7,7 +8,6 @@ import { CHATGPT, chatGptAccount, chatGptToken, signInChatGpt, signOutChatGpt } 
 import { listModels, PROVIDERS } from "../ai/client";
 import { connectOpenRouter, OPENROUTER, OPENROUTER_FREE_MODEL } from "../ai/openRouter";
 import { AccountCard } from "../components/account/AccountCard";
-import { AnyAi } from "../components/AnyAi";
 import { FileInput } from "../components/FilePicker";
 import { Button, Dialog, ErrorText, Field, fieldClass, PageHeader, Segmented, SettingsCard } from "../components/ui";
 import { getSettings, saveSettings, type SettingKey } from "../db/settings";
@@ -361,7 +361,20 @@ function DataCard({ onImported }: { onImported: () => void }) {
   );
 }
 
-export function Settings() {
+/** The account is last, so a button that is about it scrolls down to it. */
+function AccountPlace({ route }: { route: Route }) {
+  const place = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if ("part" in route) place.current?.scrollIntoView({ block: "end" });
+  }, [route]);
+  return (
+    <div ref={place}>
+      <AccountCard />
+    </div>
+  );
+}
+
+export function Settings({ route }: { route: Route }) {
   const saved = useQuery(getSettings);
   const [imports, setImports] = useState(0);
   if (!saved) return null;
@@ -369,12 +382,11 @@ export function Settings() {
     <>
       <PageHeader title="Settings" />
       <div className="flex max-w-[760px] flex-col gap-5">
-        <AccountCard />
         <CanvasSync saved={saved} />
         <Appearance key={`${imports}-${imports ? saved.name : ""}`} saved={saved} />
         <AiInsert saved={saved} />
-        <AnyAi />
         <DataCard onImported={() => setImports((n) => n + 1)} />
+        <AccountPlace route={route} />
       </div>
     </>
   );

@@ -61,9 +61,13 @@ beforeEach(async () => {
 
 test("without an account nothing is sent, and the Sync button leads to Settings", async () => {
   const signIn = vi.spyOn(online.server, "version");
+  const scroll = vi.fn();
+  Element.prototype.scrollIntoView = scroll;
   render(<App db={db} />);
   await click("Sign in to sync");
   expect(await screen.findByRole("button", { name: "Create account" })).toBeVisible();
+  expect(scroll).toHaveBeenCalledOnce();
+  expect(screen.queryByRole("button", { name: "Copy prompt" })).toBeNull();
   expect(signIn).not.toHaveBeenCalled();
   expect(http).not.toHaveBeenCalled();
 });

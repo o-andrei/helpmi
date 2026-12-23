@@ -425,7 +425,8 @@ test("the prompt can be copied, and any AI's answer adds new courses with their 
 
 test("leaving out a new course keeps its items without a course", async () => {
   start();
-  await nav("Settings");
+  await nav("Add");
+  await click("Any AI app");
   await user.click(await screen.findByLabelText("The AI's answer"));
   await user.paste(JSON.stringify({ courses: [{ name: "World History", code: "HIST 210" }], exams: [{ title: "Final", course: "HIST 210", date: "2026-03-16" }] }));
   await click("Read answer");
