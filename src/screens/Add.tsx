@@ -22,7 +22,7 @@ const TABS = [
 ] as const;
 const MANUAL = [
   ["assignment", "Assignment"],
-  ["event", "Weekly event"],
+  ["event", "Event"],
 ] as const;
 
 function QuickAdd() {

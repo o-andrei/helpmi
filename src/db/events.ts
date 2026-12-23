@@ -8,17 +8,19 @@ export interface EventInput extends Recurrence {
 }
 export interface RecurringEvent extends EventInput {
   id: string;
+  skippedDates: string[];
 }
 
 export async function listEvents(db: Db): Promise<RecurringEvent[]> {
-  const rows = await db.select<Omit<RecurringEvent, "days"> & { days: string }>(`
+  const rows = await db.select<Omit<RecurringEvent, "days" | "skippedDates"> & { days: string; skippedDates: string | null }>(`
     SELECT e.id, c.id AS courseId, e.title, e.days, e.start_time AS startTime, e.end_time AS endTime,
-           e.start_date AS startDate, e.end_date AS endDate
+           e.start_date AS startDate, e.end_date AS endDate, e.skipped_dates AS skippedDates
     FROM recurring_events e LEFT JOIN courses c ON c.id = e.course_id AND c.deleted_at IS NULL
     WHERE e.deleted_at IS NULL ORDER BY e.start_time, e.title`);
-  return rows.map((row) => ({ ...row, days: row.days.split(",").map(Number) }));
+  return rows.map((row) => ({ ...row, days: row.days.split(",").map(Number), skippedDates: row.skippedDates?.split(",") ?? [] }));
 }
 
+/** Leaves skipped dates as they are. */
 export async function saveEvent(db: Db, input: EventInput, id: string = crypto.randomUUID()): Promise<string> {
   const title = input.title.trim();
   if (!title) throw new Error("Title is required");
@@ -36,6 +38,11 @@ export async function saveEvent(db: Db, input: EventInput, id: string = crypto.r
     [id, input.courseId, title, input.days.join(","), input.startTime, input.endTime, input.startDate, input.endDate, new Date().toISOString()],
   );
   return id;
+}
+
+export async function setSkippedDates(db: Db, id: string, dates: string[]): Promise<void> {
+  const value = [...new Set(dates)].sort().join(",") || null;
+  await db.execute("UPDATE recurring_events SET skipped_dates = ?, updated_at = ? WHERE id = ?", [value, new Date().toISOString(), id]);
 }
 
 export async function deleteEvent(db: Db, id: string): Promise<void> {

@@ -12,7 +12,7 @@ const TABLES = {
   exams: ["course_id", "name", "exam_date"],
   exam_materials: ["exam_id", "bucket", "name", "text"],
   study_sets: ["content"],
-  recurring_events: ["course_id", "title", "days", "start_time", "end_time", "start_date", "end_date"],
+  recurring_events: ["course_id", "title", "days", "start_time", "end_time", "start_date", "end_date", "skipped_dates"],
 };
 type Table = keyof typeof TABLES;
 type Row = Record<string, unknown> & { id: string; updated_at: string };

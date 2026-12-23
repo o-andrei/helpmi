@@ -42,7 +42,7 @@ export function Calendar({ go }: { go: Go }) {
   const [view, setView] = useState<"month" | "week">("month");
   const [anchor, setAnchor] = useState(today);
   const [editing, setEditing] = useState<Assignment>();
-  const [editingEvent, setEditingEvent] = useState<RecurringEvent>();
+  const [editingEvent, setEditingEvent] = useState<{ event: RecurringEvent; date: string }>();
   const courses = useQuery(listCourses);
   const assignments = useQuery(listAssignments);
   const events = useQuery(listEvents);
@@ -98,7 +98,7 @@ export function Calendar({ go }: { go: Go }) {
                       <Entry key={e.id} exam title={e.name} color={colorOf(e.courseId)} onClick={() => go({ screen: "exam", examId: e.id })} />
                     ))}
                   {occurrencesOn(events, date).map((e) => (
-                    <Entry key={e.id} title={e.title} time={formatTime(e.startTime)} showTime={view === "week"} color={colorOf(e.courseId)} onClick={() => setEditingEvent(e)} />
+                    <Entry key={e.id} title={e.title} time={formatTime(e.startTime)} showTime={view === "week"} color={colorOf(e.courseId)} onClick={() => setEditingEvent({ event: e, date })} />
                   ))}
                   {assignments
                     .filter((a) => a.dueAt && localDateOf(a.dueAt) === date)
@@ -111,7 +111,7 @@ export function Calendar({ go }: { go: Go }) {
           })}
         </div>
       </div>
-      {editingEvent && <EditEvent event={editingEvent} onClose={() => setEditingEvent(undefined)} />}
+      {editingEvent && <EditEvent {...editingEvent} onClose={() => setEditingEvent(undefined)} />}
       {editing && <EditAssignment assignment={editing} onClose={() => setEditing(undefined)} />}
     </>
   );

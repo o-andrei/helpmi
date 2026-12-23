@@ -5,7 +5,7 @@ import { copyText } from "../clipboard";
 import { listAssignments, saveAssignment } from "../db/assignments";
 import { listCourses, saveCourse } from "../db/courses";
 import type { Db } from "../db/db";
-import { listEvents, saveEvent } from "../db/events";
+import { listEvents, saveEvent, setSkippedDates } from "../db/events";
 import { listExams, saveExam } from "../db/exams";
 import { listSessions, logSession } from "../db/sessions";
 import { getSettings, setSetting } from "../db/settings";
@@ -93,7 +93,7 @@ test("syllabus items are saved only after confirming, and only the ticked ones",
   expect(await listAssignments(db)).toEqual([]);
   await user.type(screen.getByDisplayValue("Homework 4"), "b");
   await click("Add this 1");
-  expect(await screen.findByText("Added 1 assignment.")).toBeVisible();
+  expect(await screen.findByText("Added 1 item.")).toBeVisible();
   expect(await listAssignments(db)).toMatchObject([{ title: "Homework 4b", courseId: id, weight: 5, source: "ai", dueAt: "2026-01-21T07:59:00Z" }]);
 });
 
@@ -276,7 +276,7 @@ test("the prompt can be copied, and any AI's answer adds new courses with their 
   expect(await screen.findByDisplayValue("World History")).toBeVisible();
   expect(screen.queryByDisplayValue("Biology")).toBeNull();
   await click("Add these 3");
-  expect(await screen.findByText("Added 3 new items.")).toBeVisible();
+  expect(await screen.findByText("Added 3 items.")).toBeVisible();
   const courses = await listCourses(db);
   expect(courses.map((c) => c.code)).toEqual(["BIO 101", "HIST 210"]);
   expect(await listAssignments(db)).toMatchObject([
@@ -375,4 +375,71 @@ test("an OpenRouter key can be typed in full, and gets the free model", async ()
   await user.type(await screen.findByLabelText("Or paste an API key"), "sk-or-typed");
   await waitFor(async () => expect(await getSettings(db)).toMatchObject({ ai_api_key: "sk-or-typed", ai_model: "openrouter/free" }));
   expect(screen.getByLabelText("Model")).toHaveValue("openrouter/free");
+});
+
+test("a note matches a course in any case, and creates one that is missing", async () => {
+  await setUpAi();
+  const { id } = await saveCourse(db, bio101);
+  aiSays({ items: [{ type: "exam", title: "Quiz", course: "bio101", date: "2026-01-09" }, { type: "exam", title: "Final", course: "hist 210 World History", date: "2026-03-16" }] });
+  start();
+  await nav("Add");
+  await user.type(await screen.findByLabelText("Describe it"), "x");
+  await click("Read it");
+  expect(await screen.findByDisplayValue("World History")).toBeVisible();
+  expect(screen.getByLabelText("Code")).toBeVisible();
+  await click("Add these 3");
+  await waitFor(async () => expect(await listExams(db)).toHaveLength(2));
+  const created = (await listCourses(db)).find((c) => c.code === "HIST 210");
+  expect(await listExams(db)).toMatchObject([{ name: "Quiz", courseId: id }, { name: "Final", courseId: created?.id }]);
+});
+
+const lecture = { courseId: null, title: "Lecture", days: [1, 3, 5], startTime: "10:15", endTime: "11:05", startDate: "2026-01-05", endDate: "2026-01-16" };
+const day = (name: string) => screen.findByRole("group", { name });
+const openLecture = async (name: string) => user.click(await within(await day(name)).findByRole("button", { name: /Lecture/ }));
+
+test("one day of a weekly event can be removed, and brought back", async () => {
+  await saveEvent(db, lecture);
+  start();
+  await nav("Calendar");
+  await openLecture("Wednesday, January 7");
+  await user.click(screen.getByRole("checkbox", { name: "Only this day" }));
+  await click("Delete this day");
+  await waitFor(async () => expect(within(await day("Wednesday, January 7")).queryByRole("button", { name: /Lecture/ })).toBeNull());
+  expect(screen.getAllByRole("button", { name: /Lecture/ })).toHaveLength(5);
+  expect(await listEvents(db)).toMatchObject([{ ...lecture, skippedDates: ["2026-01-07"] }]);
+
+  await openLecture("Friday, January 9");
+  await click("Restore Wed, Jan 7");
+  await waitFor(async () => expect(await listEvents(db)).toMatchObject([{ skippedDates: [] }]));
+});
+
+test("changing one day leaves the others alone", async () => {
+  await saveEvent(db, lecture);
+  start();
+  await nav("Calendar");
+  await openLecture("Wednesday, January 7");
+  await user.click(screen.getByRole("checkbox", { name: "Only this day" }));
+  expect(screen.getByLabelText("Date")).toHaveValue("2026-01-07");
+  await user.clear(screen.getByLabelText("Date"));
+  await user.type(screen.getByLabelText("Date"), "2026-01-08");
+  await user.clear(screen.getByLabelText("Starts at"));
+  await user.type(screen.getByLabelText("Starts at"), "09:00");
+  await click("Save this day");
+  await waitFor(async () => expect(await listEvents(db)).toHaveLength(2));
+  expect(await listEvents(db)).toMatchObject([
+    { title: "Lecture", days: [4], startTime: "09:00", startDate: "2026-01-08", endDate: "2026-01-08", skippedDates: [] },
+    { ...lecture, skippedDates: ["2026-01-07"] },
+  ]);
+  expect(await within(await day("Thursday, January 8")).findByRole("button", { name: /Lecture/ })).toBeVisible();
+});
+
+test("editing the whole series keeps its skipped days", async () => {
+  const id = await saveEvent(db, lecture);
+  await setSkippedDates(db, id, ["2026-01-07"]);
+  start();
+  await nav("Calendar");
+  await openLecture("Friday, January 9");
+  await user.type(screen.getByLabelText("Title"), " B");
+  await click("Save");
+  await waitFor(async () => expect(await listEvents(db)).toMatchObject([{ title: "Lecture B", skippedDates: ["2026-01-07"] }]));
 });

@@ -11,3 +11,7 @@ test("several on one day sort by start time", () => {
   const early = { ...lecture, startTime: "08:30" };
   expect(occurrencesOn([lecture, early], "2026-03-04")).toEqual([early, lecture]);
 });
+test("a skipped date is left out, and the rest stay", () => {
+  const skipping = { ...lecture, skippedDates: ["2026-03-06"] };
+  expect(dates.filter((date) => occurrencesOn([skipping], date).length)).toEqual(["2026-03-04", "2026-03-09", "2026-03-13"]);
+});
