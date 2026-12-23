@@ -134,7 +134,7 @@ select pg_temp.expect('deleting needs a recent password', 'select public.delete_
 select pg_temp.be('a', '1', 'aal2');
 select pg_temp.expect('deleting works with one', 'select public.delete_account()', '');
 reset role;
-select pg_temp.expect('nothing of a is left', $q$select (select count(*) from public.items) + (select count(*) from public.accounts) + (select count(*) from auth.sessions where user_id::text like '%0a')$q$, '0');
+select pg_temp.expect('nothing of a is left', $q$select (select count(*) from public.items where user_id = '00000000-0000-0000-0000-00000000000a') + (select count(*) from public.accounts where user_id = '00000000-0000-0000-0000-00000000000a') + (select count(*) from auth.sessions where user_id = '00000000-0000-0000-0000-00000000000a')$q$, '0');
 select pg_temp.expect('b is untouched', $q$select count(*) from auth.users where email = 'b@example.com'$q$, '1');
 select pg_temp.expect('every table is locked by row', $q$select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity$q$, '0');
 
