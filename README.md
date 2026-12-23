@@ -18,9 +18,18 @@ Download the `.dmg` (Mac) or `.exe` (Windows) from Releases. The app is not sign
 
 ## AI features
 
-These are optional and need your own API key from OpenAI, Google Gemini, OpenRouter or another OpenAI-compatible service, or a local model through Ollama. The text you ask the AI to read is sent to that provider. Images and scans are turned into text on your computer first.
+These are optional. Choose one in Settings:
 
-The API key and Canvas link are kept unencrypted in the app's database on your computer. They are never included in exports.
+- **OpenRouter:** connect a free account in your browser. Its free models have a daily limit.
+- **ChatGPT plan:** sign in to use the Go, Plus, Pro or Business plan you already have.
+- **Your own API key:** Google Gemini, OpenAI, Mistral, Groq, DeepSeek, xAI or another OpenAI-compatible service.
+- **On your computer:** Ollama or LM Studio.
+
+Or connect nothing: **Add > Any AI app** has a prompt to copy into any AI app with a photo or file of your class info. Paste its answer back and Helpmi reads the courses, weekly events, assignments and exams from it.
+
+The text you ask the AI to read is sent to that provider. Images and scans are turned into text on your computer first.
+
+API keys, sign-ins and the Canvas link are kept unencrypted in the app's database on your computer. They are never included in exports.
 
 ## Development
 

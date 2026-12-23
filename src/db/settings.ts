@@ -1,6 +1,6 @@
 import type { Db } from "./db";
 
-export type SettingKey = "name" | "theme" | "canvas_ics_url" | "last_synced_at" | "ai_api_key" | "ai_base_url" | "ai_model";
+export type SettingKey = "name" | "theme" | "canvas_ics_url" | "last_synced_at" | "ai_api_key" | "ai_base_url" | "ai_model" | "chatgpt_session" | "chatgpt_host_id";
 
 export async function getSettings(db: Db): Promise<Partial<Record<SettingKey, string>>> {
   const rows = await db.select<{ key: SettingKey; value: string }>("SELECT key, value FROM settings");

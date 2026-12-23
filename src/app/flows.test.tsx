@@ -9,11 +9,14 @@ import { listExams, saveExam } from "../db/exams";
 import { listSessions, logSession } from "../db/sessions";
 import { getSettings, setSetting } from "../db/settings";
 import { openTestDb } from "../db/testDb";
+import { openBrowser } from "../ai/browserSignIn";
+import * as chatGpt from "../ai/chatGpt";
 import { http } from "../http";
 import { saveTextFile } from "../files/saveFile";
 import { App } from "./App";
 
 vi.mock("../http", () => ({ http: vi.fn() }));
+vi.mock("../ai/browserSignIn", async (original) => ({ ...(await original<object>()), openBrowser: vi.fn(), cancelSignIn: vi.fn() }));
 vi.mock("../files/saveFile", () => ({ saveTextFile: vi.fn(async () => true) }));
 
 let db: Db;
@@ -68,8 +71,8 @@ test("changing AI provider clears the old key", async () => {
   await setUpAi();
   start();
   await nav("Settings");
-  await user.selectOptions(await screen.findByLabelText("Provider"), "OpenRouter");
-  await waitFor(async () => expect(await getSettings(db)).toMatchObject({ ai_base_url: "https://openrouter.ai/api/v1", ai_api_key: "", ai_model: "" }));
+  await user.selectOptions(await screen.findByLabelText("Provider"), "Google Gemini");
+  await waitFor(async () => expect(await getSettings(db)).toMatchObject({ ai_base_url: "https://generativelanguage.googleapis.com/v1beta/openai", ai_api_key: "", ai_model: "" }));
 });
 
 test("syllabus items are saved only after confirming, and only the ticked ones", async () => {
@@ -309,4 +312,65 @@ test("a course that was saved stays linked when a later item needs fixing", asyn
     return listCourses(db);
   });
   expect(await listEvents(db)).toMatchObject([{ title: "Lecture", courseId: course.id }]);
+});
+
+test("connecting OpenRouter needs no key or model choice", async () => {
+  vi.mocked(openBrowser).mockImplementation(async (url) => ({ port: 1, query: `code=c&state=${new URL(url).searchParams.get("state")}` }));
+  vi.mocked(http).mockImplementation(async () => Response.json({ key: "sk-or-1" }));
+  start();
+  await nav("Settings");
+  await click("Connect OpenRouter");
+  expect(await screen.findByText(/Connected to OpenRouter/)).toBeVisible();
+  expect(await getSettings(db)).toMatchObject({ ai_base_url: "https://openrouter.ai/api/v1", ai_api_key: "sk-or-1", ai_model: "openrouter/free" });
+  await click("Disconnect");
+  await waitFor(async () => expect(await getSettings(db)).toMatchObject({ ai_api_key: "", ai_model: "" }));
+  expect(await screen.findByRole("button", { name: "Connect OpenRouter" })).toBeVisible();
+});
+
+test("a sign-in that fails explains itself and can be tried again", async () => {
+  // The native side rejects with plain text.
+  vi.mocked(openBrowser).mockRejectedValue("Sign-in took too long. Try again.");
+  start();
+  await nav("Settings");
+  await click("Connect OpenRouter");
+  expect(await screen.findByRole("alert")).toHaveTextContent("took too long");
+  expect(screen.getByRole("button", { name: "Connect OpenRouter" })).toBeEnabled();
+});
+
+test("signing in with ChatGPT picks a model, and reading a note uses the plan", async () => {
+  const session = { clientId: "c", subject: "s", email: "student@example.com", accessToken: "at", refreshToken: "rt", expiresAt: Date.now() + 3_600_000 };
+  const signIn = vi.spyOn(chatGpt, "signInChatGpt").mockImplementation((d) => setSetting(d, "chatgpt_session", JSON.stringify(session)));
+  vi.mocked(http).mockImplementation(async (url) => {
+    if (url.endsWith("/models")) return Response.json({ models: [{ slug: "hidden", visibility: "hide" }, { slug: "gpt-x", visibility: "list" }] });
+    if (url.endsWith("/revoke")) return new Response("");
+    const items = JSON.stringify({ items: [{ type: "exam", title: "Quiz", date: "2026-01-09" }] });
+    return new Response(`data: ${JSON.stringify({ type: "response.output_text.delta", delta: items })}\n\ndata: {"type":"response.completed"}\n\n`);
+  });
+  start();
+  await nav("Settings");
+  await user.selectOptions(await screen.findByLabelText("Provider"), "ChatGPT plan");
+  expect(screen.queryByLabelText("API key")).toBeNull();
+  await click("Continue with ChatGPT");
+  await click("Got it");
+  expect(await screen.findByText(/student@example.com/)).toBeVisible();
+  expect(await getSettings(db)).toMatchObject({ ai_base_url: "chatgpt", ai_model: "gpt-x" });
+
+  await nav("Add");
+  await user.type(await screen.findByLabelText("Describe it"), "Quiz Friday");
+  await click("Read it");
+  expect(await screen.findByDisplayValue("Quiz")).toBeVisible();
+
+  await nav("Settings");
+  await click("Sign out");
+  expect(await screen.findByRole("button", { name: "Use another account" })).toBeVisible();
+  expect((await getSettings(db)).chatgpt_session).not.toContain("rt");
+  signIn.mockRestore();
+});
+
+test("an OpenRouter key can be typed in full, and gets the free model", async () => {
+  start();
+  await nav("Settings");
+  await user.type(await screen.findByLabelText("Or paste an API key"), "sk-or-typed");
+  await waitFor(async () => expect(await getSettings(db)).toMatchObject({ ai_api_key: "sk-or-typed", ai_model: "openrouter/free" }));
+  expect(screen.getByLabelText("Model")).toHaveValue("openrouter/free");
 });

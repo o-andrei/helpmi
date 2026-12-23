@@ -2,7 +2,10 @@ import { type ReactNode, useState } from "react";
 import { useQuery, useStore } from "../app/store";
 import { useSync } from "../app/sync";
 import { useTask } from "../app/useTask";
+import { cancelSignIn, openBrowser } from "../ai/browserSignIn";
+import { CHATGPT, chatGptAccount, chatGptToken, signInChatGpt, signOutChatGpt } from "../ai/chatGpt";
 import { listModels, PROVIDERS } from "../ai/client";
+import { connectOpenRouter, OPENROUTER, OPENROUTER_FREE_MODEL } from "../ai/openRouter";
 import { AnyAi } from "../components/AnyAi";
 import { FileInput } from "../components/FilePicker";
 import { Button, Card, Dialog, ErrorText, Field, fieldClass, PageHeader, Segmented } from "../components/ui";
@@ -122,9 +125,16 @@ function Appearance({ saved }: { saved: Values }) {
   );
 }
 
-const originOf = (url: string) => (URL.canParse(url) ? new URL(url).origin : "");
+// Text that is not an address yet counts as its own server, so a key never survives a change to it.
+const originOf = (url: string) => (URL.canParse(url) ? new URL(url).origin : url);
+
+const NOTES: Record<string, string> = {
+  [OPENROUTER]: "One free account gives you many companies' models. The free ones allow a limited number of requests a day.",
+  [CHATGPT]: "Use the ChatGPT Go, Plus, Pro or Business plan you already pay for. Requests from Helpmi count toward its limits.",
+};
 
 function AiInsert({ saved }: { saved: Values }) {
+  const { db, changed } = useStore();
   const save = useSave();
   const { busy, error, run } = useTask();
   const [form, setForm] = useState({
@@ -133,25 +143,71 @@ function AiInsert({ saved }: { saved: Values }) {
     ai_model: saved.ai_model ?? "",
   });
   const [models, setModels] = useState<string[]>([]);
-  const isListed = PROVIDERS.some(([url]) => url === form.ai_base_url);
+  // Not simply "has a key", which would hide the key box while someone types in it.
+  const [linked, setLinked] = useState(!!form.ai_api_key);
+  const [signingIn, setSigningIn] = useState(false);
+  const [welcome, setWelcome] = useState(false);
+  const provider = form.ai_base_url;
+  const isListed = PROVIDERS.some(([url]) => url === provider);
+  const account = chatGptAccount(saved);
+  const isConnected = provider === CHATGPT ? account.signedIn : provider === OPENROUTER && linked;
+
   const set = (patch: Partial<typeof form>) => {
     setForm({ ...form, ...patch });
-    void save({ ai_base_url: form.ai_base_url, ...patch });
+    return save({ ai_base_url: provider, ...patch });
   };
   // A key belongs to one server, so it must never be sent to another one.
   const changeAddress = (url: string) => {
-    if (originOf(url) === originOf(form.ai_base_url)) return set({ ai_base_url: url });
+    if (originOf(url) === originOf(provider)) return void set({ ai_base_url: url });
     setModels([]);
-    set({ ai_base_url: url, ai_api_key: "", ai_model: "" });
+    setLinked(false);
+    void set({ ai_base_url: url, ai_api_key: "", ai_model: "" });
   };
-  const loadModels = () => run(async () => setModels(await listModels({ baseUrl: form.ai_base_url, apiKey: form.ai_api_key }, http)));
+  const loadModels = async () => {
+    const apiKey = provider === CHATGPT ? await chatGptToken(db, http) : form.ai_api_key;
+    const list = await listModels({ baseUrl: provider, apiKey }, http);
+    setModels(list);
+    return list;
+  };
+  const signIn = (action: () => Promise<void>) =>
+    run(async () => {
+      setSigningIn(true);
+      try {
+        await action();
+      } finally {
+        setSigningIn(false);
+      }
+    });
+  const connect = () =>
+    signIn(async () => {
+      await set({ ai_api_key: await connectOpenRouter(http, openBrowser), ai_model: OPENROUTER_FREE_MODEL });
+      setLinked(true);
+    });
+  const disconnect = () => {
+    setLinked(false);
+    void set({ ai_api_key: "", ai_model: "" });
+  };
+  const typeKey = (key: string) => void set({ ai_api_key: key, ...(provider === OPENROUTER && !form.ai_model && { ai_model: OPENROUTER_FREE_MODEL }) });
+  const continueWithChatGpt = (another = false) =>
+    signIn(async () => {
+      const isFirst = !account.email || another;
+      try {
+        await signInChatGpt(db, http, openBrowser, another);
+      } finally {
+        changed();
+      }
+      setWelcome(isFirst);
+      const list = await loadModels();
+      await set({ ai_model: list.includes(form.ai_model) ? form.ai_model : (list[0] ?? "") });
+    });
+  const signOut = () => run(() => signOutChatGpt(db, http).finally(changed));
 
   return (
-    <SettingsCard title="AI insert" about="Your API key is stored only on this device and sent only to the provider you choose. So is the text you ask the AI to read.">
+    <SettingsCard title="AI insert" about="Your key or sign-in is stored only on this device and sent only to the provider you choose. So is the text you ask the AI to read.">
       <div className="flex flex-col gap-4">
         <div className="flex gap-4">
           <Field label="Provider">
-            <select className={fieldClass} value={isListed ? form.ai_base_url : "other"} onChange={(e) => changeAddress(e.target.value === "other" ? "https://" : e.target.value)}>
+            <select disabled={signingIn} className={fieldClass} value={isListed ? provider : "other"} onChange={(e) => changeAddress(e.target.value === "other" ? "https://" : e.target.value)}>
               {PROVIDERS.map(([url, name]) => (
                 <option key={url} value={url}>
                   {name}
@@ -162,29 +218,97 @@ function AiInsert({ saved }: { saved: Values }) {
           </Field>
           {!isListed && (
             <Field label="Address">
-              <input className={fieldClass} value={form.ai_base_url} onChange={(e) => changeAddress(e.target.value.trim())} />
+              <input className={fieldClass} value={provider} onChange={(e) => changeAddress(e.target.value.trim())} />
             </Field>
           )}
         </div>
-        <Field label="API key">
-          <input type="password" autoComplete="off" className={fieldClass} value={form.ai_api_key} onChange={(e) => set({ ai_api_key: e.target.value.trim() })} />
-        </Field>
-        <div className="flex items-end gap-3">
-          <Field label="Model">
-            <input list="ai-models" autoComplete="off" placeholder="Load the list, or type a model name" className={fieldClass} value={form.ai_model} onChange={(e) => set({ ai_model: e.target.value.trim() })} />
+        {NOTES[provider] && <p className="text-sm text-muted">{NOTES[provider]}</p>}
+
+        {signingIn ? (
+          <div className="flex items-center gap-4">
+            <p role="status" className="text-[15px]">
+              Finish signing in in your browser…
+            </p>
+            <Button onClick={() => cancelSignIn()}>Cancel</Button>
+          </div>
+        ) : isConnected ? (
+          <div className="flex items-center gap-4">
+            <p role="status" className="min-w-0 text-[15px] break-words">
+              {provider === CHATGPT ? (
+                <>
+                  Using ChatGPT plan · {account.email} ·{" "}
+                  <a className="font-medium text-accent underline" href="https://chatgpt.com/settings/usage" target="_blank" rel="noreferrer">
+                    Manage usage
+                  </a>
+                </>
+              ) : (
+                "Connected to OpenRouter"
+              )}
+            </p>
+            <Button className="ml-auto shrink-0" disabled={busy} onClick={provider === CHATGPT ? signOut : disconnect}>
+              {provider === CHATGPT ? "Sign out" : "Disconnect"}
+            </Button>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-3">
+            {provider === OPENROUTER && (
+              <Button kind="primary" disabled={busy} onClick={connect}>
+                Connect OpenRouter
+              </Button>
+            )}
+            {provider === CHATGPT && (
+              <Button kind="primary" disabled={busy} onClick={() => continueWithChatGpt()}>
+                Continue with ChatGPT
+              </Button>
+            )}
+            {provider === CHATGPT && account.email && (
+              <Button disabled={busy} onClick={() => continueWithChatGpt(true)}>
+                Use another account
+              </Button>
+            )}
+          </div>
+        )}
+
+        {provider !== CHATGPT && !isConnected && (
+          <Field label={provider === OPENROUTER ? "Or paste an API key" : "API key"}>
+            <input type="password" autoComplete="off" className={fieldClass} value={form.ai_api_key} onChange={(e) => typeKey(e.target.value.trim())} />
           </Field>
-          <datalist id="ai-models">
-            {models.map((model) => (
-              <option key={model} value={model} />
-            ))}
-          </datalist>
-          <Button disabled={busy} onClick={loadModels}>
-            {busy ? "Loading…" : "Load models"}
-          </Button>
-        </div>
+        )}
+        {(isConnected || (provider !== CHATGPT && (provider !== OPENROUTER || !!form.ai_api_key))) && (
+          <div className="flex items-end gap-3">
+            <Field label="Model">
+              <input list="ai-models" autoComplete="off" placeholder="Load the list, or type a model name" className={fieldClass} value={form.ai_model} onChange={(e) => set({ ai_model: e.target.value.trim() })} />
+            </Field>
+            <datalist id="ai-models">
+              {models.map((model) => (
+                <option key={model} value={model} />
+              ))}
+            </datalist>
+            <Button
+              disabled={busy}
+              onClick={() =>
+                run(async () => {
+                  await loadModels();
+                })
+              }
+            >
+              {busy && !signingIn ? "Loading…" : "Load models"}
+            </Button>
+          </div>
+        )}
         <ErrorText>{error}</ErrorText>
         {models.length > 0 && <p className="text-[13px] text-muted">Loaded {models.length} models. Choose one from the Model box.</p>}
       </div>
+      {welcome && (
+        <Dialog title="You're using your ChatGPT plan" onClose={() => setWelcome(false)}>
+          <p className="text-[15px]">When you ask Helpmi's AI to read something, it uses your ChatGPT plan. You can see and limit this in ChatGPT's settings.</p>
+          <div className="mt-6 flex justify-end">
+            <Button kind="primary" onClick={() => setWelcome(false)}>
+              Got it
+            </Button>
+          </div>
+        </Dialog>
+      )}
     </SettingsCard>
   );
 }

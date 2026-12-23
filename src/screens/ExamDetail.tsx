@@ -26,7 +26,7 @@ export function ExamDetail({ examId, go }: { examId: string; go: Go }) {
   const generate = () =>
     run(async () => {
       const prompt = buildStudyPrompt(exam.name, materials);
-      await saveStudySet(db, examId, parseStudySet(await complete(await loadAiConfig(db), prompt, http)));
+      await saveStudySet(db, examId, parseStudySet(await complete(await loadAiConfig(db, http), prompt, http)));
       changed();
     });
 

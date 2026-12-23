@@ -37,7 +37,7 @@ function QuickAdd() {
     event.preventDefault();
     void run(async () => {
       const courses = await listCourses(db);
-      found.show(await parseQuickAdd(await loadAiConfig(db), line, codesOf(courses), http), courses);
+      found.show(await parseQuickAdd(await loadAiConfig(db, http), line, codesOf(courses), http), courses);
       setLine("");
     });
   };
@@ -93,7 +93,7 @@ function FromSyllabus() {
   const extract = () =>
     run(async () => {
       const courses = await listCourses(db);
-      const drafts = await extractAssignments(await loadAiConfig(db), text, codesOf(courses), http);
+      const drafts = await extractAssignments(await loadAiConfig(db, http), text, codesOf(courses), http);
       found.show(
         drafts.map((draft) => ({
           type: "assignment",

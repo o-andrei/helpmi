@@ -1,5 +1,7 @@
 import type { Db } from "../db/db";
 import { getSettings } from "../db/settings";
+import { CHATGPT, chatGptToken, completeWithPlan, listPlanModels } from "./chatGpt";
+import { OPENROUTER } from "./openRouter";
 
 export type Http = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -9,20 +11,27 @@ export interface AiConfig {
   model: string;
 }
 
-/** Services that accept the common "chat completions" request format. */
+/** ChatGPT signs in. The others accept the common "chat completions" request format. */
 export const PROVIDERS = [
-  ["https://api.openai.com/v1", "OpenAI"],
+  [OPENROUTER, "OpenRouter"],
+  [CHATGPT, "ChatGPT plan"],
   ["https://generativelanguage.googleapis.com/v1beta/openai", "Google Gemini"],
-  ["https://openrouter.ai/api/v1", "OpenRouter"],
+  ["https://api.openai.com/v1", "OpenAI API"],
+  ["https://api.mistral.ai/v1", "Mistral"],
+  ["https://api.groq.com/openai/v1", "Groq"],
+  ["https://api.deepseek.com/v1", "DeepSeek"],
+  ["https://api.x.ai/v1", "xAI Grok"],
   ["http://localhost:11434/v1", "Ollama (on this computer)"],
+  ["http://localhost:1234/v1", "LM Studio (on this computer)"],
 ] as const;
 
-export async function loadAiConfig(db: Db): Promise<AiConfig> {
+export async function loadAiConfig(db: Db, http: Http): Promise<AiConfig> {
   const settings = await getSettings(db);
   const baseUrl = settings.ai_base_url || PROVIDERS[0][0];
+  if (baseUrl === CHATGPT && settings.ai_model) return { baseUrl, apiKey: await chatGptToken(db, http), model: settings.ai_model };
   const isLocal = /^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(baseUrl);
   if (!settings.ai_model || (!settings.ai_api_key && !isLocal)) {
-    throw new Error("Add your AI key and choose a model in Settings first.");
+    throw new Error("Connect an AI in Settings first, or use the “Any AI app” tab in Add.");
   }
   return { baseUrl, apiKey: settings.ai_api_key ?? "", model: settings.ai_model };
 }
@@ -56,6 +65,7 @@ export interface Prompt {
 }
 
 export async function complete(config: AiConfig, prompt: Prompt, http: Http): Promise<string> {
+  if (config.baseUrl === CHATGPT) return completeWithPlan(config.apiKey, config.model, prompt, http);
   const answer = (await request(config, "/chat/completions", http, {
     model: config.model,
     messages: [
@@ -70,6 +80,7 @@ export async function complete(config: AiConfig, prompt: Prompt, http: Http): Pr
 }
 
 export async function listModels(config: Omit<AiConfig, "model">, http: Http): Promise<string[]> {
+  if (config.baseUrl === CHATGPT) return listPlanModels(config.apiKey, http);
   const answer = (await request(config, "/models", http)) as { data?: { id: string }[] };
   return (answer.data ?? []).map((model) => model.id).sort();
 }
