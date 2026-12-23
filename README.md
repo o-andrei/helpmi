@@ -26,7 +26,7 @@ An account is optional. Create one with your email, Google, GitHub or Microsoft.
 - **Save your recovery code.** It is shown once, when you sign up. If you forget your password, you need this code or a computer that is still signed in. Without either, the online copy cannot be opened by anyone. What is on your computers stays there.
 - **The newest change wins.** If two computers changed the same study set, both sets of changes are kept.
 - **Never synced:** API keys, AI sign-ins, the Canvas link, your name and the theme.
-- The server can see your email, when you sync, which kind of computer you use, and how much data you have, but not what is in it.
+- The server can see your email, when you sync, which kind of computer you use, and how much data you have, but not what is in it. The [privacy policy](https://o-andrei.github.io/helpmi/privacy) has the details.
 
 In Settings you can change your email or password, turn on two-step login, see and sign out your computers, and delete the account with everything in it.
 
