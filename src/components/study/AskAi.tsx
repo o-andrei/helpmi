@@ -59,6 +59,14 @@ function DraftReview({ draft, onAdd, onClose }: { draft: Draft; onAdd: (set: Stu
     ...(set.conceptMap ? [{ id: "map", kind: "Concept map", text: set.conceptMap.nodes.map((n) => n.label).join(", ") }] : []),
   ];
   const count = rows.filter((row) => !skipped.has(row.id)).length;
+  const groups = [
+    { name: "Questions", ids: set.questions.map((q) => q.id) },
+    { name: "Lessons", ids: set.lessons.map((l) => l.id) },
+    { name: "Cards", ids: set.flashcards.map((c) => c.id) },
+    { name: "Notes", ids: set.notes.map((n) => n.id) },
+    { name: "Map", ids: set.conceptMap ? ["map"] : [] },
+  ].filter((group) => group.ids.length);
+  const setAll = (ids: string[], on: boolean) => setSkipped(new Set(on ? [...skipped].filter((id) => !ids.includes(id)) : [...skipped, ...ids]));
   return (
     <Dialog wide title={`Found ${plural(rows.length, "item")}`} onClose={onClose}>
       {problems.length > 0 && (
@@ -72,6 +80,20 @@ function DraftReview({ draft, onAdd, onClose }: { draft: Draft; onAdd: (set: Stu
           </ul>
         </div>
       )}
+      {groups.length > 1 && (
+        <div role="group" aria-label="What to add" className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-[15px]">
+          {groups.map(({ name, ids }) => {
+            const on = ids.filter((id) => !skipped.has(id)).length;
+            return (
+              <label key={name} className="flex cursor-pointer items-center gap-2 font-medium">
+                <Checkbox label={`Add ${name.toLowerCase()}`} checked={on > 0} onChange={(add) => setAll(ids, add)} />
+                {name}
+                <span className="text-sm font-normal text-muted">{on < ids.length ? `${on} of ${ids.length}` : ids.length}</span>
+              </label>
+            );
+          })}
+        </div>
+      )}
       <ul className="max-h-[45vh] divide-y divide-line overflow-y-auto border-y border-line">
         {rows.map((row) => (
           <li key={row.id} className="flex items-start gap-3 py-2 text-[15px] leading-6">
@@ -79,12 +101,7 @@ function DraftReview({ draft, onAdd, onClose }: { draft: Draft; onAdd: (set: Stu
               <Checkbox
                 label={row.text}
                 checked={!skipped.has(row.id)}
-                onChange={(on) => {
-                  const next = new Set(skipped);
-                  if (on) next.delete(row.id);
-                  else next.add(row.id);
-                  setSkipped(next);
-                }}
+                onChange={(on) => setAll([row.id], on)}
               />
             </span>
             <span className="w-24 shrink-0 text-sm text-muted">{row.kind}</span>

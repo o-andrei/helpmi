@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
+import { fill, makeEnv } from "./expr";
 import { parseLoose } from "./looseJson";
-import { buildPrompt, copiedPrompt, LESSON_EXAMPLE, MAP_EXAMPLE, moreParts, withoutRepeats } from "./prompts";
+import { buildPrompt, copiedPrompt, LESSON_EXAMPLE, MAP_EXAMPLE, moreIdeas, moreParts, PRACTICE_EXAMPLE, withoutRepeats } from "./prompts";
 import { mergeSets, readSet } from "./read";
 import { EMPTY_SET, type Question } from "./types";
 
@@ -43,8 +44,19 @@ test.each<[string, object]>([
   expect(set.questions).toHaveLength(1);
   expect(problems).toEqual([expect.stringMatching(/^Question 2: /)]);
 });
-test("a broken picture does not cost the question", () => {
+test("the practice prompt's example works completely, pictures included", () => {
+  const { set, problems } = readSet(parseLoose(PRACTICE_EXAMPLE).value);
+  expect(problems).toEqual([]);
+  expect(set.questions.map((q) => q.figure?.type)).toEqual(["plot", "table", "diagram"]);
+  const [growth] = set.questions;
+  const env = makeEnv(new Map([["n", 20], ["t", 3]]));
+  expect(growth.solution.map((step) => fill(env, step))).toEqual(["It doubles 3 times, which is 2^{3} = 8", "20 × 8 = 160"]);
+  expect(set).toMatchObject({ flashcards: [{}], notes: [{}] });
+});
+test("a broken picture does not cost the question, but is reported", () => {
   const item = { type: "text", accept: ["a"] };
+  expect(one({ ...item, figure: { type: "plot", curves: [{ y: "oops" }] } }).problems).toEqual([expect.stringMatching(/^Question 1: Its picture was left out: .*oops/)]);
+  expect(one({ ...item, figure: { type: "photo" } }).problems).toHaveLength(1);
   expect(question({ ...item, figure: { type: "plot", curves: [{ y: "oops" }] } }).figure).toBeNull();
   expect(question({ ...item, figure: { type: "bars", items: [{ label: "a", value: 3 }] } }).figure).toMatchObject({ type: "bars", items: [{ value: "3" }] });
 });
@@ -132,6 +144,11 @@ test("the map prompt's example works completely", () => {
   expect(problems).toEqual([]);
   expect(set.conceptMap?.nodes).toMatchObject([{ label: "The cell", group: "" }, { group: "Energy", notes: [{}, {}, {}].map(() => expect.any(String)), figure: { type: "diagram" } }, { figure: null }, { group: "Control" }]);
   expect(readSet(JSON.parse(JSON.stringify(set)), { isStored: true })).toEqual({ set, problems: [] });
+});
+test("asking for more of a map names what is there", () => {
+  const { conceptMap } = readSet(parseLoose(MAP_EXAMPLE).value).set;
+  expect(moreIdeas(conceptMap)).toContain("The cell; Mitochondria (Energy)");
+  expect(moreIdeas(null)).toBe("");
 });
 test("a second map adds its notes to ideas that are already there", () => {
   const map = (notes: string[], detail = "") => readSet({ nodes: [{ id: "a", label: "Cell", detail, notes }] }).set;

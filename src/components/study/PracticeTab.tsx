@@ -90,7 +90,7 @@ export function PracticeTab({ questions, examDate, reviews, onStart, onChange }:
             {(showsAll ? questions : questions.slice(0, SHOWN)).map((q) => (
               <li key={q.id} className="flex items-center gap-4 px-5 py-2 text-[15px] leading-6">
                 <span className="w-24 shrink-0 text-sm text-muted">{TYPE_LABELS[q.type]}</span>
-                <span className="min-w-0 flex-1 truncate"><Rich text={q.prompt.replace(/\[\[.+?\]\]/g, "____").replace(/\{\{.+?\}\}/g, "#")} /></span>
+                <span className="min-w-0 flex-1 truncate"><Rich text={q.prompt.replace(/\[\[.+?\]\]/g, "____").replace(/\{\{(?!\{).+?\}\}/g, "#")} /></span>
                 <span className="shrink-0">
                   <RowButton label={`Edit question: ${q.prompt}`} onClick={() => setEditing(q)}>Edit</RowButton>
                   <RowButton danger label={`Delete question: ${q.prompt}`} onClick={() => onChange((all) => all.filter((o) => o.id !== q.id))}>Delete</RowButton>

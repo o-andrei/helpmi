@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { useTask } from "../../app/useTask";
 import type { Material } from "../../db/exams";
-import { type Kind, withoutRepeats } from "../../study/prompts";
+import { type Kind, moreIdeas, withoutRepeats } from "../../study/prompts";
 import { readSet } from "../../study/read";
-import { EMPTY_SET, type Question } from "../../study/types";
+import { EMPTY_SET, type StudySet } from "../../study/types";
 import { findTerms, questionsFromCards, readCards, readWritten } from "../../study/write";
 import { Button, Card, Dialog, ErrorText, fieldClass } from "../ui";
 import { AskAi, type Draft, type OnAdded, Row, useDraft } from "./AskAi";
@@ -68,7 +68,7 @@ function WriteDialog({ format, onRead, onClose }: { format: Format; onRead: (dra
 const KINDS: Kind[] = ["practice", "lesson", "map"];
 
 /** Every way to put something into a set, AI or not. All of them end in the same review. */
-export function Make({ examId, name, materials, questions, onAdded }: { examId: string; name: string; materials: Material[]; questions: Question[]; onAdded: OnAdded }) {
+export function Make({ examId, name, materials, set, onAdded }: { examId: string; name: string; materials: Material[]; set: StudySet; onAdded: OnAdded }) {
   const { busy, error, run } = useTask();
   const [format, setFormat] = useState<Format>();
   const { setDraft, review } = useDraft(examId, onAdded);
@@ -81,7 +81,7 @@ export function Make({ examId, name, materials, questions, onAdded }: { examId: 
 
   return (
     <Card className="divide-y divide-line px-5 py-2">
-      <AskAi examId={examId} name={name} materials={materials} kinds={KINDS} more={(kind) => (kind === "practice" ? withoutRepeats(questions) : "")} onAdded={onAdded} />
+      <AskAi examId={examId} name={name} materials={materials} kinds={KINDS} more={(kind) => (kind === "practice" ? withoutRepeats(set.questions) : kind === "map" ? moreIdeas(set.conceptMap) : "")} onAdded={onAdded} />
       <Row title="Without AI" about="Works offline">
         <Button small onClick={() => setFormat("questions")}>Write questions</Button>
         <Button small onClick={() => setFormat("exam")}>Paste a practice exam</Button>

@@ -225,7 +225,8 @@ export function formatValue(value: Value, digits?: number): string {
 
 /** Text with {{formula}} or {{formula|decimals}} in it. */
 export function compileText(text: string, names: ReadonlySet<string>): (scope: Scope) => string {
-  const parts = text.split(/\{\{(.+?)\}\}/g).map((part, i) => {
+  // In 2^{{{t}}} the outer braces are the superscript.
+  const parts = text.split(/\{\{(?!\{)(.+?)\}\}/g).map((part, i) => {
     if (i % 2 === 0) return () => part;
     const [, source, digits] = /^(.*?)(?:(?<!\|)\|\s*(\d))?\s*$/.exec(part) as RegExpExecArray;
     const formula = compile(source, names);

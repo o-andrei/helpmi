@@ -1,6 +1,6 @@
 import type { Prompt } from "../ai/client";
 import type { Material } from "../db/exams";
-import type { Lesson, Question } from "./types";
+import type { ConceptMap, Lesson, Question } from "./types";
 
 const MAX_CHARACTERS = 500_000;
 /** Chat apps turn longer pastes into files or cut them, so past this the student attaches the files instead. */
@@ -11,6 +11,12 @@ const RULES = `Rules for the answer
 - Answer with one JSON object in a code block and nothing else. No comments, no trailing commas, and escape every quote and line break inside text.
 - Text is plain. You may use **bold**, H_{2}O for subscripts and x^{2} for superscripts. Use Unicode for symbols (→, ≤, Δ, π). No LaTeX, HTML, Markdown headings, links or images.
 - Check every answer by working it out again before you write it.`;
+
+/** Models stop early by default. Leaving out what is empty gives them more room for what counts. */
+const LENGTH = `Length
+- Use all the room you have. This is one long piece of work, not a sample: do not stop early, summarize, write placeholders such as "and so on", or ask whether to go on.
+- Save room in the JSON, never in the content. Write it compactly without indentation, and leave out optional fields that would be empty or null.
+- If you come close to your limit, finish the item you are on and close the JSON properly. The student can ask for more afterwards.`;
 
 const FORMULAS = `Formulas are text such as "m * a" or "t < 10 ? 0 : 5". They may use the names you define, numbers, + - * / % ^, comparisons, and/or/not, cond ? a : b, pi, e, and sqrt abs exp ln log log2 sin cos tan asin acos atan min max round(value, digits) floor ceil clamp(value, low, high) mod factorial choose. Angles are in radians. Any text can show a value with {{formula}} or {{formula|decimals}}.`;
 
@@ -33,37 +39,41 @@ const FIGURE = `{"type": "plot", "x": {"label": "Time (s)", "min": 0, "max": 10}
   {"kind": "rect", "x": 0, "y": 0, "w": 10, "h": 10, "r": 2}, {"kind": "circle", "x": 0, "y": 0, "r": 5}, {"kind": "ellipse", "x": 0, "y": 0, "rx": 8, "ry": 4}, {"kind": "line" or "arrow", "x1": 0, "y1": 0, "x2": 9, "y2": 9}, {"kind": "polygon" or "polyline", "points": [[0, 0], [5, 5]]}, {"kind": "text", "x": 5, "y": 5, "text": "", "size": 4}   x and y are the middle of circles, ellipses and text
   Each may add: "fill" and "stroke" (ink, muted, accent, blue, green, amber, red, purple, teal, none), "width", "opacity" (0 to 1), "rotate" (degrees), "dashed": true, "show": "formula", "repeat": {"id": "i", "count": "n"} to draw it once for i = 0, 1, 2…, and "label" with "info" to explain it when clicked`;
 
-const PRACTICE = `You write practice for a student's exam, for an app that reads your answer as JSON. Aim for what makes learning stick: recalling, applying, and telling similar ideas apart. Avoid trivia and questions that can be answered from the wording alone.
-
-{
+/** Checked by a test, so what the prompt teaches is always something the app can read. */
+export const PRACTICE_EXAMPLE = `{
   "kind": "practice",
   "questions": [
-    {
-      "type": "choice",
-      "topic": "a short topic name, reused across questions",
-      "difficulty": 2,
-      "prompt": "",
-      "choices": ["", "", "", ""],
-      "answers": [0],
-      "hints": ["a nudge", "a bigger nudge"],
-      "explanation": "why it is right, and why the tempting wrong answer is wrong",
-      "solution": ["step 1", "step 2"],
-      "figure": null
-    }
+    {"type": "number", "topic": "Growth", "difficulty": 2, "prompt": "The graph shows a culture that starts with {{n}} cells and doubles every hour. How many cells are there after {{t}} hours?", "variables": [{"id": "n", "min": 10, "max": 50, "step": 10}, {"id": "t", "min": 3, "max": 6, "step": 1}], "answer": "n * 2^t", "unit": "cells", "wrong": ["n * 2 * t", "n + 2^t", "n * t^2"],
+     "figure": {"type": "plot", "x": {"label": "Hours", "min": 0, "max": 3}, "y": {"label": "Cells", "min": 0}, "curves": [{"label": "Culture", "y": "n * 2^x"}]},
+     "hints": ["How often does it double?", "Multiply by 2 once for each hour"], "explanation": "Doubling multiplies, so it is a power of 2. Multiplying by 2 × {{t}} would add the same amount every hour.", "solution": ["It doubles {{t}} times, which is 2^{{{t}}} = {{2^t}}", "{{n}} × {{2^t}} = {{n * 2^t}}"]},
+    {"type": "choice", "topic": "Osmosis", "difficulty": 2, "prompt": "Potato pieces sat in salt water for an hour. Which solution has the same concentration as the potato?", "choices": ["A", "B", "C"], "answers": [1],
+     "figure": {"type": "table", "columns": ["Solution", "Mass before (g)", "Mass after (g)"], "rows": [["A", "5.0", "5.6"], ["B", "5.0", "5.0"], ["C", "5.0", "4.3"]]},
+     "hints": ["What does a change in mass tell you?"], "explanation": "No change in mass means as much water went in as out. A gained water, so it was weaker than the potato.", "solution": ["A gained 0.6 g and C lost 0.7 g, so water moved", "B did not change, so the concentrations match"]},
+    {"type": "text", "topic": "Cell parts", "difficulty": 1, "prompt": "What is the part marked X?", "accept": ["nucleus", "cell nucleus"], "wrong": ["vacuole", "ribosome", "mitochondrion"],
+     "figure": {"type": "diagram", "width": 100, "height": 60, "shapes": [{"kind": "ellipse", "x": 50, "y": 30, "rx": 40, "ry": 25, "fill": "blue", "opacity": 0.2, "stroke": "blue"}, {"kind": "circle", "x": 40, "y": 32, "r": 9, "fill": "purple", "opacity": 0.5, "stroke": "purple"}, {"kind": "line", "x1": 46, "y1": 26, "x2": 68, "y2": 14, "stroke": "ink"}, {"kind": "text", "x": 72, "y": 12, "text": "X", "size": 6}]},
+     "hints": ["It is where the DNA is"], "explanation": "The large round part with its own membrane is the nucleus. A vacuole would be clear and is small in animal cells.", "solution": ["It is the largest part inside the cell", "It has its own membrane"]}
   ],
-  "flashcards": [{"front": "", "back": ""}],
-  "notes": [{"heading": "", "points": [""]}]
-}
+  "flashcards": [{"front": "Osmosis", "back": "Water moving through a membrane toward the stronger solution"}],
+  "notes": [{"heading": "Reading a mass table", "points": ["Gained mass: the solution was weaker"]}]
+}`;
+
+const PRACTICE = `You write practice for a student's exam, for an app that reads your answer as JSON. Aim for what makes learning stick: recalling, applying, and telling similar ideas apart. Avoid trivia and questions that can be answered from the wording alone.
+
+This is a small example of the format. Yours should be far larger:
+${PRACTICE_EXAMPLE}
 
 Every question has topic, difficulty (1 warm-up, 2 exam level, 3 harder), prompt, hints, explanation and solution. The explanation says why the answer is right and what the likely mistake is. The solution is how to get there, one step each, so a student who was lost can follow it: every step of a calculation with its numbers (use {{formula}} for drawn ones), or the reasoning that rules the others out. The other fields depend on the type:
 ${QUESTION_TYPES}
 
-"figure" may hold one picture the question needs, or null:
+"figure" is one picture above the question. The app draws all of these:
 ${FIGURE}
+Give a figure to at least a third of the questions, more in subjects that use them, and mix the kinds: a graph to read or compare, a chart or table of data to draw a conclusion from, a labelled drawing with a part to name, a setup such as forces, a circuit, a cell, a map or a family tree. The student should need it to answer. It must not give the answer away: mark the part in question with a letter such as X, and leave "label" and "info" off it. Formulas in a figure may use the question's own variables, so it changes with the numbers. Never mention a picture in the prompt without giving its figure.
 
 ${FORMULAS}
 
-How much: 25 to 40 questions using at least five types, covering every main topic, with about a quarter at difficulty 1, half at 2 and a quarter at 3. If the material has calculations, make at least a third of the questions "number" with variables. Then 10 to 15 flashcards for terms worth memorizing, and 3 to 6 notes.
+How much: as much as the material supports, which is 40 to 60 questions for a normal chapter or lecture, and more for a whole course. First list for yourself every topic, term, formula, process and comparison in the material, then write questions until each one is covered, the important ones in two or three different ways. Use at least six types, with about a quarter at difficulty 1, half at 2 and a quarter at 3. If the material has calculations, make at least a third of the questions "number" with variables. After the questions, 15 to 30 flashcards for terms worth memorizing, and 5 to 10 notes.
+
+${LENGTH}
 
 ${RULES}`;
 
@@ -150,14 +160,16 @@ ${QUESTION_TYPES}
 ${FORMULAS}
 
 What to make
-- One lesson that covers all of the material, with one section for each idea: usually 6 to 15 sections of 5 to 12 blocks. Length is welcome. Do not summarize to save space.
+- One lesson that covers all of the material, with one section for each idea: usually 8 to 20 sections of 8 to 15 blocks. First list for yourself every idea, formula, process and typical exam problem in the material, and give each one its place.
 - Teach before you test. Each section explains its idea fully in several text and callout blocks (what it is, why it works, where it is used, what people get wrong) around something to try. Start from something to try, not from a definition.
-- Example problems are required. Every section with something to solve, apply or analyze has one or two "example" blocks, each step saying what is done and why, followed by 2 to 4 questions of the same kind that get harder. Use "number" with variables for calculations, so they can be tried again with new numbers. In subjects without calculations, work through a case, a passage, a source or a diagnosis the same way.
+- Example problems are required. Every section with something to solve, apply or analyze has one or two "example" blocks, each step saying what is done and why, followed by 3 to 5 questions of the same kind that get harder. Use "number" with variables for calculations, so they can be tried again with new numbers. In subjects without calculations, work through a case, a passage, a source or a diagnosis the same way.
 - If all of it does not fit in one answer, end after a complete section, close the JSON properly and list the titles of the sections still to write in "next": ["", ""] beside "sections". The app then asks you for them. Never shorten sections to make them fit.
 - In most sections, a simulation or model with 2 to 5 variables, a diagram or plot that reacts to them, and a challenge that can only be solved by understanding it. If the subject has no numbers, model it anyway: switches for causes, a scenario with real decisions, a map or process drawn as a diagram the student steps through, or a timeline.
 - Diagrams should look like the thing itself, with labelled parts that explain themselves when clicked. Use 8 to 60 shapes, and keep every shape and label inside width and height without overlap for all values of the variables.
-- Ask for a prediction before showing a result, and end the lesson with a mixed section of 6 to 10 questions from all of it.
+- Ask for a prediction before showing a result, and end the lesson with a mixed section of 10 to 15 questions from all of it.
 - Try the smallest and largest value of each variable in your head. Nothing should divide by zero, leave the diagram or make a challenge impossible.
+
+${LENGTH}
 
 ${RULES}`;
 
@@ -188,12 +200,14 @@ const MAP = `You draw the map of a subject for a student, for an app that turns 
 This is a small example of the format. Yours should be larger:
 ${MAP_EXAMPLE}
 
-- The first node is the main idea and has no "group". Every other node has a "group": the name of its branch, one to three words. Use 4 to 7 branches with 3 to 7 ideas each, 20 to 40 ideas in all, covering all of the material.
+- The first node is the main idea and has no "group". Every other node has a "group": the name of its branch, one to three words. Use 5 to 9 branches with 4 to 8 ideas each, 30 to 60 ideas in all. First list for yourself every idea in the material, and leave none out.
 - "label" is one to four words. "detail" is one or two sentences in plain words that say what it is, without using the label.
-- "notes" are 2 to 4 per idea, and the reason to click: a surprising fact, a mix-up to avoid, a way to remember it, a real use, or why it is on the exam. No filler, and nothing that repeats "detail". They may go a little beyond the study material when you are certain they are true.
-- "figure" is a small picture for every idea that can be drawn, counted or plotted, at least a third of them. Draw the thing itself with labelled parts that explain themselves when clicked. Leave it out for the rest. Formulas in it are only numbers, since a map has no variables:
+- "notes" are 3 to 5 per idea, and the reason to click: a surprising fact, a mix-up to avoid, a way to remember it, a real use, or why it is on the exam. No filler, and nothing that repeats "detail". They may go a little beyond the study material when you are certain they are true.
+- "figure" is a small picture for every idea that can be drawn, counted or plotted, at least half of them. Draw the thing itself with labelled parts that explain themselves when clicked. Leave it out for the rest. Formulas in it are only numbers, since a map has no variables:
 ${FIGURE}
-- "links" read as a sentence: "Mitochondria" "make" "ATP". Use exact verbs, never "relates to". Link the main idea to at least one idea in each branch, and add 8 or more links between different branches, because those are what students miss.
+- "links" read as a sentence: "Mitochondria" "make" "ATP". Use exact verbs, never "relates to". Link the main idea to at least one idea in each branch, and add 15 or more links between different branches, because those are what students miss.
+
+${LENGTH}
 
 ${RULES}`;
 
@@ -205,6 +219,14 @@ export function withoutRepeats(questions: Question[]): string {
   if (!questions.length) return "";
   const known = questions.slice(-150).map((q) => `- ${q.prompt.replace(/\s+/g, " ").slice(0, 100)}`);
   return `The student already has these questions. Write new ones that go further or cover what is missing:\n${known.join("\n")}`;
+}
+
+/** Asks for ideas that join the map that is there. An idea with a known name only adds its notes. */
+export function moreIdeas(map: ConceptMap | null): string {
+  if (!map?.nodes.length) return "";
+  const known = map.nodes.map((n) => (n.group ? `${n.label} (${n.group})` : n.label));
+  return `The student already has a map with these ideas and their branches: ${known.join("; ")}.
+Add to it with ideas it does not have yet, in the same branches where they fit and in new ones where they do not. To link to an idea that is there, include it as a node with exactly the same label and "group", and only notes that are new.`;
 }
 
 /** Asks for more parts of a lesson, which join it when the answer is pasted. */

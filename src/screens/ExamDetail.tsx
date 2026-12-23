@@ -20,7 +20,7 @@ import { listReviews } from "../db/reviews";
 import { logSession } from "../db/sessions";
 import { toLocalDate } from "../domain/due";
 import { isEmpty } from "../study/read";
-import { type Kind, moreParts } from "../study/prompts";
+import { type Kind, moreIdeas, moreParts } from "../study/prompts";
 import type { Lesson, Question, StudySet } from "../study/types";
 
 const TABS = [
@@ -154,7 +154,7 @@ export function ExamDetail({ examId, go }: { examId: string; go: Go }) {
               examId={examId}
               name={exam.name}
               materials={materials}
-              questions={set.questions}
+              set={set}
               onAdded={onAdded}
             />
           )}
@@ -187,7 +187,7 @@ export function ExamDetail({ examId, go }: { examId: string; go: Go }) {
             ))}
           {tab === "cards" && <CardsTab examId={examId} examDate={exam.examDate} cards={set.flashcards} reviews={reviews} onChange={(update) => change((s) => ({ ...s, flashcards: update(s.flashcards) }))} />}
           {tab === "notes" && <NotesTab notes={set.notes} onChange={(update) => change((s) => ({ ...s, notes: update(s.notes) }))} />}
-          {tab === "map" && askWhenEmpty("map", !set.conceptMap?.nodes.length)}
+          {tab === "map" && !showsMake && <Card className="px-5 py-2">{askFor("map", () => moreIdeas(set.conceptMap))}</Card>}
           {tab === "map" && <MapTab map={set.conceptMap ?? NO_MAP} onChange={(update) => change((s) => ({ ...s, conceptMap: update(s.conceptMap ?? NO_MAP) }))} />}
           {tab === "material" && (
             <div className="grid grid-cols-2 items-start gap-5">

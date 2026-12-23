@@ -128,7 +128,7 @@ export function MockTest({ examId, questions, pool, settings, onDone, onClose }:
           ))}
         </div>
         <div key={index} className="flex flex-col gap-5">
-          {question.figure && <Figure block={question.figure} env={drawing.env} />}
+          {question.figure && <div className="max-w-xl"><Figure block={question.figure} env={drawing.env} /></div>}
           <Answer question={question} drawing={drawing} response={sheet.response} onChange={(response) => change(index, { response })} marks={sheet.isChecked ? (result?.parts ?? []) : null} />
         </div>
         {!sheet.isChecked && <Hints question={question} drawing={drawing} count={sheet.hints} />}
@@ -214,7 +214,7 @@ export function Results({ outcomes, minutes, onAgain, onClose, onLog }: { outcom
             shown === "missed" && isRight ? null : (
               <li key={i} className="flex flex-col gap-3 py-4">
                 <p className="text-[15px] leading-6 font-medium whitespace-pre-wrap">{i + 1}. <Rich text={promptOf(question)} env={drawing.env} /></p>
-                {question.figure && <Figure block={question.figure} env={drawing.env} />}
+                {question.figure && <div className="max-w-xl"><Figure block={question.figure} env={drawing.env} /></div>}
                 <p className="text-[15px] leading-6 whitespace-pre-wrap">
                   <strong className={`font-semibold ${isRight ? "text-good" : "text-danger"}`}>{isRight ? "Right" : "Missed"}</strong>
                   <span className="text-muted"> · Your answer: </span>

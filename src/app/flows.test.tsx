@@ -881,3 +881,22 @@ test("a map can be made with any AI, clicked through and edited", async () => {
   await click("Explore");
   expect(await screen.findByText("My own note")).toBeVisible();
 });
+
+test("whole kinds can be left out of an answer, and the map can always grow", async () => {
+  start();
+  await newSet("Cells");
+  await user.click(screen.getByLabelText("The AI's answer"));
+  await user.paste(JSON.stringify({ ...JSON.parse(MAP_EXAMPLE), questions: [{ type: "text", prompt: "One?", accept: ["a"] }], flashcards: [{ front: "f1", back: "b" }, { front: "f2", back: "b" }], notes: [{ heading: "h", points: ["p"] }] }));
+  await click("Read answer");
+  await user.click(await screen.findByRole("checkbox", { name: "Add cards" }));
+  await user.click(screen.getByRole("checkbox", { name: "Add notes" }));
+  await user.click(screen.getByRole("checkbox", { name: "f2: b" }));
+  expect(screen.getByText("1 of 2")).toBeVisible();
+  await user.click(screen.getByRole("checkbox", { name: "Add cards" }));
+  await click("Add 2 items");
+  await click("Cards");
+  expect(await screen.findByText(/No cards yet/)).toBeVisible();
+  await click("Map");
+  await click("Copy map prompt");
+  await waitFor(() => expect(copyText).toHaveBeenLastCalledWith(expect.stringContaining("already has a map with these ideas")));
+});

@@ -126,7 +126,7 @@ export function Practice({ examId, questions, onDone, onClose }: { examId: strin
           <button type="button" onClick={onClose} className="rounded px-1 hover:text-ink focus-visible:outline-2 focus-visible:outline-accent">Stop</button>
         </div>
         <div key={`${index}`} className="flex flex-col gap-5">
-          {question.figure && <Figure block={question.figure} env={drawing.env} />}
+          {question.figure && <div className="max-w-xl"><Figure block={question.figure} env={drawing.env} /></div>}
           <Answer question={question} drawing={drawing} response={response} onChange={setResponse} marks={isChecked ? (result?.parts ?? []) : null} />
         </div>
         {!isChecked && <Hints question={question} drawing={drawing} count={hints} />}

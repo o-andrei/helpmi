@@ -162,7 +162,7 @@ function readAnswer(item: Item, names: Names) {
   }
 }
 
-function readQuestion(item: Item, keepId: boolean): Question {
+function readQuestion(item: Item, keepId: boolean, report: Reading["report"]): Question {
   const answerPart = readAnswerWithNames(item);
   const names: Names = new Set(answerPart.type === "number" ? answerPart.variables.map((v) => v.id) : []);
   const typed = answerPart.type === "choice" ? textsOf(item.typed) : [];
@@ -174,7 +174,7 @@ function readQuestion(item: Item, keepId: boolean): Question {
     hints: listOf(pick(item, "hints", "hint")).map((h) => rich(h, names)).filter(Boolean),
     explanation: rich(item.explanation, names),
     solution: listOf(item.solution).map((s) => rich(s, names)).filter(Boolean),
-    figure: isObject(item.figure) ? readFigure(item.figure, names) : null,
+    figure: isObject(item.figure) ? readFigure(item.figure, names, report) : null,
     ...answerPart,
     ...(typed.length > 0 && { typed }),
     ...(wrong.length > 0 && { wrong }),
@@ -195,11 +195,13 @@ function readAnswerWithNames(item: Item) {
 }
 
 const FIGURES = ["plot", "bars", "diagram", "table"];
-/** A picture beside a question. A broken one is left out, since the question may still work. */
-function readFigure(item: Item, names: Names): Block | null {
+/** A picture beside something else, which is kept when the picture is broken. */
+function readFigure(item: Item, names: Names, report: Reading["report"]): Block | null {
   try {
-    return FIGURES.includes(typeName(item)) ? readBlock(item, { names, settable: NO_NAMES, keepId: false, report: () => {} }) : null;
-  } catch {
+    if (!FIGURES.includes(typeName(item))) throw new Error(`"${asText(item.type) || "no type"}" is not a kind of picture Helpmi can draw`);
+    return readBlock(item, { names, settable: NO_NAMES, keepId: false, report });
+  } catch (e) {
+    report(`Its picture was left out: ${reasonOf(e)}`);
     return null;
   }
 }
@@ -317,10 +319,10 @@ interface Reading {
 }
 
 /** Keeps the parts that work and reports the ones that do not. */
-function readEach<T>(value: unknown, what: string, report: Reading["report"], read: (item: Item) => T): T[] {
+function readEach<T>(value: unknown, what: string, report: Reading["report"], read: (item: Item, index: number) => T): T[] {
   return itemsOf(value).flatMap((item, i) => {
     try {
-      return [read(item)];
+      return [read(item, i)];
     } catch (e) {
       report(`${what} ${i + 1}: ${reasonOf(e)}`);
       return [];
@@ -404,7 +406,7 @@ function readBlock(item: Item, reading: Reading): Block {
         type: "example",
         title,
         problem: need(rich(pick(item, "problem", "prompt", "text"), names), "problem"),
-        figure: isObject(item.figure) ? readFigure(item.figure, names) : null,
+        figure: isObject(item.figure) ? readFigure(item.figure, names, report) : null,
         steps: need(steps.filter((s) => s.title || s.text), "steps"),
         answer: rich(item.answer, names),
       };
@@ -432,7 +434,7 @@ function readBlock(item: Item, reading: Reading): Block {
         ),
       };
     default:
-      return { show, type: "question", question: readQuestion(isObject(item.question) ? item.question : item, reading.keepId) };
+      return { show, type: "question", question: readQuestion(isObject(item.question) ? item.question : item, reading.keepId, report) };
   }
 }
 
@@ -470,7 +472,7 @@ function readMap(value: unknown, report: Reading["report"]): ConceptMap | null {
       detail: textOf(n.detail),
       group: textOf(pick(n, "group", "branch")),
       notes: textsOf(n.notes),
-      figure: isObject(n.figure) ? readFigure(n.figure, NO_NAMES) : null,
+      figure: isObject(n.figure) ? readFigure(n.figure, NO_NAMES, (problem) => report(`Map idea "${textOf(n.label)}": ${problem}`)) : null,
     }))
     .filter((n) => n.id && n.label);
   const known = new Set(nodes.map((n) => n.id));
@@ -499,7 +501,7 @@ export function readSet(json: unknown, { isStored = false } = {}): { set: StudyS
   const lessons = pick(source, "lessons", "lesson") ?? (source.sections ? source : []);
   const withId = <T extends object>(item: Item, rest: T): T & { id: string } => ({ id: (isStored && asText(item.id)) || idFor(rest), ...rest });
   const set: StudySet = {
-    questions: once(readEach(source.questions, "Question", report, (q) => readQuestion(q, isStored))),
+    questions: once(readEach(source.questions, "Question", report, (q, i) => readQuestion(q, isStored, (problem) => report(`Question ${i + 1}: ${problem}`)))),
     lessons: once(readEach([...listOf(lessons), ...fromWalkthrough(source.walkthrough)], "Lesson", report, (l) => readLesson(l, isStored, report))),
     flashcards: once(
       itemsOf(source.flashcards)
