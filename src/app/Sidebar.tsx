@@ -1,3 +1,4 @@
+import logo from "../assets/logo.svg";
 import { listSessions } from "../db/sessions";
 import { toLocalDate } from "../domain/due";
 import { currentStreak } from "../domain/streak";
@@ -29,9 +30,7 @@ export function Sidebar({ current, go }: Props) {
   return (
     <nav aria-label="Main" className="flex w-60 shrink-0 flex-col gap-1 border-r border-line bg-surface px-4 pt-6">
       <div className="mb-6 flex items-center gap-2.5 px-3">
-        <span aria-hidden="true" className="grid size-7.5 place-items-center rounded-lg bg-accent text-[17px] font-bold text-on-accent">
-          H
-        </span>
+        <img src={logo} alt="" className="size-8" />
         <span className="text-[19px] font-bold tracking-tight">Helpmi</span>
       </div>
       {NAV_ITEMS.map((item) => (
