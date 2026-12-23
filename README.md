@@ -29,7 +29,7 @@ Or connect nothing: **Add > Any AI app** has a prompt to copy into any AI app wi
 
 The text you ask the AI to read is sent to that provider. Images and scans are turned into text on your computer first.
 
-API keys, sign-ins and the Canvas link are kept unencrypted in the app's database on your computer. They are never included in exports.
+API keys, sign-ins and the Canvas link are encrypted with a key kept in your computer's password store (Keychain on a Mac, Credential Manager on Windows). They are never included in exports. macOS may ask for permission after an update, because the app is not signed.
 
 ## Development
 

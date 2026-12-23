@@ -1,4 +1,5 @@
 mod sign_in;
+mod vault;
 
 use tauri_plugin_sql::{Migration, MigrationKind};
 
@@ -34,7 +35,13 @@ pub fn run() {
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_opener::init())
         .manage(sign_in::SignIns::default())
-        .invoke_handler(tauri::generate_handler![sign_in::browser_sign_in, sign_in::cancel_sign_in])
+        .manage(vault::Vault::default())
+        .invoke_handler(tauri::generate_handler![
+            sign_in::browser_sign_in,
+            sign_in::cancel_sign_in,
+            vault::seal,
+            vault::unseal
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

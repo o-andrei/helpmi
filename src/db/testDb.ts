@@ -17,5 +17,12 @@ export async function openTestDb(): Promise<Db> {
     execute: async (sql, args = []) => {
       database.prepare(sql).run(...(args as SQLInputValue[]));
     },
+    // Hides the text like the real one, without the computer's password store.
+    seal: async (name, text) => btoa(encodeURIComponent(`${name} ${text}`)),
+    unseal: async (name, sealed) => {
+      const text = decodeURIComponent(atob(sealed));
+      if (!text.startsWith(`${name} `)) throw new Error("damaged");
+      return text.slice(name.length + 1);
+    },
   };
 }
