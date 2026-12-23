@@ -39,7 +39,7 @@ export function Courses({ go }: { go: Go }) {
               key={course.id}
               type="button"
               onClick={() => go({ screen: "course", courseId: course.id })}
-              className="rounded-[14px] border border-line bg-surface p-[18px] text-left hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
+              className="rounded-lg border border-line bg-surface p-5 text-left hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
             >
               <span className="flex items-center gap-2 text-sm font-medium text-muted">
                 <Dot color={course.color} size={10} />

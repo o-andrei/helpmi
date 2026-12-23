@@ -1,13 +1,13 @@
 import { type ButtonHTMLAttributes, type ReactNode, useEffect, useId, useRef } from "react";
 
 export const fieldClass =
-  "w-full rounded-[10px] border border-line bg-canvas px-3.5 py-2.5 text-[15px] text-ink placeholder:text-muted focus-visible:border-accent focus-visible:outline-2 focus-visible:outline-accent/30";
+  "w-full rounded-md border border-line bg-canvas px-3 py-2 text-[15px] leading-5 text-ink placeholder:text-muted focus-visible:border-accent focus-visible:outline-2 focus-visible:outline-accent/30";
 
 export function PageHeader({ title, subtitle, children }: { title: string; subtitle?: string; children?: ReactNode }) {
   return (
     <header className="mb-5 flex items-center justify-between gap-6">
       <div>
-        <h1 className="text-[26px] leading-[31px] font-bold tracking-tight">{title}</h1>
+        <h1 className="text-2xl leading-8 font-semibold">{title}</h1>
         {subtitle && <p className="mt-1 text-[15px] text-muted">{subtitle}</p>}
       </div>
       <div className="flex shrink-0 gap-3">{children}</div>
@@ -16,7 +16,7 @@ export function PageHeader({ title, subtitle, children }: { title: string; subti
 }
 
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <div className={`rounded-[14px] border border-line bg-surface ${className}`}>{children}</div>;
+  return <div className={`rounded-lg border border-line bg-surface ${className}`}>{children}</div>;
 }
 
 /** A titled group. It is a named region, so it can be reached by assistive tech and tests. */
@@ -25,7 +25,7 @@ export function Section({ title, aside, children }: { title: string; aside?: Rea
   return (
     <section aria-labelledby={id}>
       <div className="mb-3 flex items-baseline justify-between">
-        <h2 id={id} className="text-lg leading-[22px] font-semibold">
+        <h2 id={id} className="text-[17px] leading-6 font-semibold">
           {title}
         </h2>
         {aside && <span className="text-sm text-muted">{aside}</span>}
@@ -49,7 +49,7 @@ export function Button({
   return (
     <button
       type="button"
-      className={`rounded-[10px] border px-4 py-2.5 text-[15px] leading-[18px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 ${BUTTONS[kind]} ${className}`}
+      className={`rounded-md border px-4 py-2 text-[15px] leading-5 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 ${BUTTONS[kind]} ${className}`}
       {...props}
     />
   );
@@ -84,14 +84,14 @@ export function Segmented<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <div role="group" aria-label={label} className="inline-flex gap-0.5 rounded-[10px] border border-line bg-surface p-[3px]">
+    <div role="group" aria-label={label} className="inline-flex gap-0.5 rounded-md border border-line bg-surface p-1">
       {options.map(([option, text]) => (
         <button
           key={option}
           type="button"
           aria-pressed={option === value}
           onClick={() => onChange(option)}
-          className="rounded-[7px] px-4 py-2 text-sm leading-[17px] font-medium text-muted focus-visible:outline-2 focus-visible:outline-accent aria-pressed:bg-accent-soft aria-pressed:font-semibold aria-pressed:text-accent"
+          className="rounded px-3 py-1.5 text-sm leading-5 font-medium text-muted focus-visible:outline-2 focus-visible:outline-accent aria-pressed:bg-accent-soft aria-pressed:font-semibold aria-pressed:text-accent"
         >
           {text}
         </button>
@@ -149,7 +149,7 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
         e.preventDefault();
         onClose();
       }}
-      className="m-auto max-h-[85vh] w-[520px] overflow-y-auto rounded-[14px] border border-line bg-surface p-6 text-ink backdrop:bg-black/40"
+      className="m-auto max-h-[85vh] w-[520px] overflow-y-auto rounded-lg border border-line bg-surface p-6 text-ink backdrop:bg-black/40"
     >
       <h2 id={id} className="mb-4 text-lg font-semibold">
         {title}

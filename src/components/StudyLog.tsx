@@ -26,7 +26,7 @@ export function StudyLog() {
 
   return (
     <Section title="Today’s study log">
-      <Card className="p-[18px]">
+      <Card className="p-5">
         <form onSubmit={submit} className="flex flex-col gap-3">
           <textarea aria-label="What did you learn today?" placeholder="What did you learn today?" rows={2} className={fieldClass} value={form.learned} onChange={(e) => set({ learned: e.target.value })} />
           <textarea aria-label="What did you practice?" placeholder="What did you practice?" rows={2} className={fieldClass} value={form.practiced} onChange={(e) => set({ practiced: e.target.value })} />

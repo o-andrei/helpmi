@@ -27,7 +27,7 @@ export function CourseDetail({ courseId, go }: { courseId: string; go: Go }) {
           Add assignment
         </Button>
       </PageHeader>
-      <div className="flex max-w-[760px] flex-col gap-[18px]">
+      <div className="flex max-w-[760px] flex-col gap-5">
         <Section title="Upcoming">{upcoming.length ? <AssignmentList items={upcoming} /> : <Empty>All caught up.</Empty>}</Section>
         {done.length > 0 && (
           <Section title="Done">

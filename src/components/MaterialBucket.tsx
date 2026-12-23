@@ -49,7 +49,7 @@ export function MaterialBucket({ examId, bucket, title, about, items }: Props) {
 
   return (
     <Section title={title}>
-      <Card className="flex flex-col gap-3 p-[18px]">
+      <Card className="flex flex-col gap-3 p-5">
         <DropZone label="Add files" multiple accept={MATERIAL_TYPES} disabled={busy} onFiles={addFiles}>
           <span>
             {progress || "Drop files here, or click to upload"}

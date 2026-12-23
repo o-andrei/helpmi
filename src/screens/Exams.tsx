@@ -33,7 +33,7 @@ export function Exams({ go }: { go: Go }) {
                 key={exam.id}
                 type="button"
                 onClick={() => go({ screen: "exam", examId: exam.id })}
-                className="rounded-[14px] border border-line bg-surface p-[18px] text-left hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
+                className="rounded-lg border border-line bg-surface p-5 text-left hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
               >
                 <span className="flex items-center gap-2 text-[13px] font-medium text-muted">
                   <Dot color={course?.color} />
@@ -43,7 +43,7 @@ export function Exams({ go }: { go: Go }) {
                 <span className="mt-1 block text-[13px] text-muted">
                   {plural(exam.sources, "source")} · {isReady ? plural(exam.flashcards ?? 0, "flashcard") : "No study tools yet"}
                 </span>
-                <span className="mt-3.5 flex items-center justify-between border-t border-line pt-3.5 text-[13px]">
+                <span className="mt-3 flex items-center justify-between border-t border-line pt-3 text-[13px]">
                   <span className={`rounded-md px-2 py-1 font-medium ${isReady ? "bg-accent-soft text-accent" : "bg-canvas text-muted"}`}>{isReady ? "Ready to study" : "Draft"}</span>
                   <span className="text-sm font-semibold text-accent">{isReady ? "Open set" : "Continue"} ›</span>
                 </span>

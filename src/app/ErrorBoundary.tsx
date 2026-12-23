@@ -11,7 +11,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error?: 
     if (!this.state.error) return this.props.children;
     return (
       <div role="alert" className="p-9">
-        <h1 className="text-[26px] font-bold">Something went wrong</h1>
+        <h1 className="text-2xl font-semibold">Something went wrong</h1>
         <p className="mt-2 text-muted">{messageOf(this.state.error)}</p>
         <button type="button" className="mt-4 font-semibold text-accent" onClick={() => location.reload()}>
           Reload Helpmi

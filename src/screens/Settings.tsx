@@ -342,7 +342,7 @@ function DataCard({ onImported }: { onImported: () => void }) {
         <Button kind="primary" disabled={busy} onClick={exportAll}>
           Export settings
         </Button>
-        <label className="relative cursor-pointer rounded-[10px] border border-line bg-surface px-4 py-2.5 text-[15px] leading-[18px] font-semibold text-accent focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent hover:bg-accent-soft">
+        <label className="relative cursor-pointer rounded-md border border-line bg-surface px-4 py-2.5 text-[15px] leading-[18px] font-semibold text-accent focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent hover:bg-accent-soft">
           Import settings
           <FileInput label="Import settings" accept={[".helpmi", ".json"]} disabled={busy} onFiles={([chosen]) => setFile(chosen)} />
         </label>

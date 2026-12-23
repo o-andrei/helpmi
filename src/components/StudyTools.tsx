@@ -4,7 +4,7 @@ import { Button, Card, Section, Segmented } from "./ui";
 
 const openOption = "border-line bg-surface hover:border-accent";
 const optionClass =
-  "w-full rounded-[10px] border px-4 py-3 text-left text-[15px] focus-visible:outline-2 focus-visible:outline-accent";
+  "w-full rounded-md border px-4 py-3 text-left text-[15px] focus-visible:outline-2 focus-visible:outline-accent";
 
 function Flashcards({ cards }: { cards: Flashcard[] }) {
   const [index, setIndex] = useState(0);
@@ -19,7 +19,7 @@ function Flashcards({ cards }: { cards: Flashcard[] }) {
       <button
         type="button"
         onClick={() => setFlipped(!flipped)}
-        className="flex min-h-56 flex-col items-center justify-center gap-4 rounded-[14px] border border-line bg-surface p-8 text-center hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
+        className="flex min-h-56 flex-col items-center justify-center gap-4 rounded-lg border border-line bg-surface p-8 text-center hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
       >
         <span className="text-xl leading-7 font-semibold break-words">{card.front}</span>
         {flipped ? <span className="text-[17px] leading-6 break-words">{card.back}</span> : <span className="text-sm text-muted">Click to see the answer</span>}
@@ -156,7 +156,7 @@ function ConceptMapView({ map }: { map: ConceptMap }) {
               aria-pressed={n.id === selected}
               onClick={() => setSelected(n.id)}
               style={{ left: `${place?.x}%`, top: `${place?.y}%` }}
-              className="absolute max-w-36 -translate-x-1/2 -translate-y-1/2 rounded-[10px] border border-line-strong bg-surface px-3 py-2 text-sm leading-[18px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-on-accent"
+              className="absolute max-w-36 -translate-x-1/2 -translate-y-1/2 rounded-md border border-line-strong bg-surface px-3 py-2 text-sm leading-[18px] font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-on-accent"
             >
               {n.label}
             </button>
@@ -189,7 +189,7 @@ function WalkthroughView({ walkthrough }: { walkthrough: Walkthrough }) {
     <Card className="flex flex-col gap-3 p-6">
       <h3 className="text-[17px] font-semibold">{walkthrough.title}</h3>
       {feedback && (
-        <p role="status" className="rounded-[10px] bg-accent-soft px-4 py-3 text-[15px] leading-[23px]">
+        <p role="status" className="rounded-md bg-accent-soft px-4 py-3 text-[15px] leading-[23px]">
           {feedback}
         </p>
       )}

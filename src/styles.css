@@ -1,20 +1,20 @@
 @import "tailwindcss";
-@import "@fontsource-variable/inter";
+@import "@fontsource-variable/ibm-plex-sans";
 
-/* The colors of the design. */
+/* The colors of the design, with navy as the accent. */
 @theme {
-  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --font-sans: "IBM Plex Sans Variable", system-ui, sans-serif;
   --color-canvas: light-dark(#f7f8fa, #14161a);
   --color-surface: light-dark(#ffffff, #1c1f24);
   --color-line: light-dark(#eceef1, #2b2f36);
   --color-line-strong: light-dark(#d4d7db, #4b515c);
   --color-ink: light-dark(#1a1d21, #eceef1);
   --color-muted: light-dark(#6b7280, #9ca3af);
-  --color-accent: light-dark(#4f46e5, #a5b4fc);
+  --color-accent: light-dark(#1d2a55, #b4c1ea);
   --color-on-accent: light-dark(#ffffff, #1a1d21);
-  --color-accent-soft: light-dark(#eef0fd, #2a2d4a);
-  --color-drop-line: light-dark(#c1bff3, #5b5f9c);
-  --color-today: light-dark(#f7f8fe, #20233a);
+  --color-accent-soft: light-dark(#e8ebf4, #2a3148);
+  --color-drop-line: light-dark(#a9b3d1, #5a6791);
+  --color-today: light-dark(#f3f5fa, #202536);
   --color-danger: light-dark(#dc2626, #f87171);
 }
 
@@ -30,5 +30,5 @@
 }
 
 body {
-  @apply bg-canvas font-sans text-ink;
+  @apply bg-canvas font-sans text-ink tabular-nums;
 }

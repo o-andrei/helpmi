@@ -42,7 +42,7 @@ export function TimeGrid({ dates, now, itemsOn, labelOf, dayHeader, dueItem, isS
 
   return (
     <div
-      className="grid overflow-hidden rounded-[14px] border border-line bg-surface"
+      className="grid overflow-hidden rounded-lg border border-line bg-surface"
       style={{ gridTemplateColumns: `60px repeat(${dates.length}, minmax(0, 1fr))` }}
     >
       <div className={`grid grid-rows-subgrid ${rows} bg-canvas text-right text-xs text-muted`}>

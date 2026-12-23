@@ -161,7 +161,7 @@ export function Calendar({ go }: { go: Go }) {
 
   const dayHeader = (date: string) => {
     const isToday = date === today;
-    const number = `grid size-6 place-items-center rounded-[7px] text-[13px] leading-4 font-medium focus-visible:outline-2 focus-visible:outline-accent ${isToday ? "bg-accent font-semibold text-on-accent" : "hover:bg-accent-soft"}`;
+    const number = `grid size-6 place-items-center rounded-sm text-[13px] leading-4 font-medium focus-visible:outline-2 focus-visible:outline-accent ${isToday ? "bg-accent font-semibold text-on-accent" : "hover:bg-accent-soft"}`;
     return (
       <div className="flex items-center gap-1.5">
         <button
@@ -231,7 +231,7 @@ export function Calendar({ go }: { go: Go }) {
         </div>
       )}
       {view === "month" ? (
-        <div className="overflow-hidden rounded-[14px] border border-line bg-line">
+        <div className="overflow-hidden rounded-lg border border-line bg-line">
           <div className="grid grid-cols-7 bg-canvas py-1.5 text-center text-xs font-medium text-muted">
             {WEEKDAYS.map((day) => (
               <span key={day}>{day}</span>

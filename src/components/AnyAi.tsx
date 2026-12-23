@@ -57,7 +57,7 @@ export function AnyAi() {
             <ErrorText>{copyError}</ErrorText>
           </div>
         )}
-        <pre tabIndex={0} aria-label="Prompt" className="max-h-52 overflow-y-auto rounded-[10px] border border-line bg-canvas p-3.5 font-mono text-[13px] leading-5 whitespace-pre-wrap select-text">
+        <pre tabIndex={0} aria-label="Prompt" className="max-h-52 overflow-y-auto rounded-md border border-line bg-canvas p-3.5 font-mono text-[13px] leading-5 whitespace-pre-wrap select-text">
           {prompt}
         </pre>
         <h3 className="mt-5 mb-2 text-sm font-medium text-muted">2. Paste the AI's answer</h3>

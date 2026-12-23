@@ -41,7 +41,7 @@ export function CalendarSelection({ items, onDone }: { items: CalendarItem[]; on
     });
 
   return (
-    <div className="flex min-h-10 items-center gap-3 rounded-[10px] bg-accent-soft py-1.5 pr-1.5 pl-4 text-sm">
+    <div className="flex min-h-10 items-center gap-3 rounded-md bg-accent-soft py-1.5 pr-1.5 pl-4 text-sm">
       <span role="status" className="font-semibold text-accent">
         {items.length} selected
       </span>

@@ -138,7 +138,7 @@ export function Add() {
   return (
     <>
       <PageHeader title="Add" subtitle="Import assignments or add one by hand" />
-      <div className="flex max-w-[760px] flex-col gap-[18px]">
+      <div className="flex max-w-[760px] flex-col gap-5">
         <div>
           <Segmented label="How to add" options={TABS} value={tab} onChange={setTab} />
         </div>

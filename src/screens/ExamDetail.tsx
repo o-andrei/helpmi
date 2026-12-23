@@ -45,7 +45,7 @@ export function ExamDetail({ examId, go }: { examId: string; go: Go }) {
           {busy ? "Building your study set…" : studySet ? "Make a new study set" : "Generate study set"}
         </Button>
       </PageHeader>
-      <div className="flex max-w-[1200px] flex-col gap-7">
+      <div className="flex max-w-[1200px] flex-col gap-6">
         {busy && (
           <p role="status" className="text-sm text-muted">
             This can take a minute or two. You can use the rest of Helpmi while it works.
