@@ -5,8 +5,8 @@ A desktop study app for Mac and Windows. Everything is stored on your computer, 
 - **Today and Calendar:** what is due this week (through Monday morning), classes and exams. The week view shows only the hours you use, and the day view also shows your notes. A red line marks the current time. Click a day or time to add something, use Select to delete or finish several things at once, and tick **Only this day** to change or remove one day of a repeating event.
 - **Canvas sync:** paste your calendar feed link in Settings. In Canvas it is under Calendar > Calendar Feed. Helpmi syncs when it opens, or with Cmd/Ctrl+S.
 - **Add:** type a sentence such as "BIO 101 lecture MWF 10:15-11:05, Sep 3 to Dec 10", or upload a syllabus. You check everything before it is saved. Cmd/Ctrl+N opens it.
-- **Exams:** add lecture material and practice exams (PDF, PPTX, DOCX, TXT or images) and get flashcards, notes, practice questions, a concept map and a walkthrough.
-- **Study log:** record what you learned and keep a streak.
+- **Study:** practice questions of eight kinds (choice, fill in, matching, sorting, ordering, numbers that change every time and more) and interactive lessons with sliders, live graphs and drawings. Copy a prompt into any AI app and paste its answer back, or work without AI: write questions in a quick format, paste a practice exam or a card list, or find terms in your own material. Missed questions come back on the right day, and new ones are spread out until the exam. Cards, notes, a concept map and timed tests are there too.
+- **Focus timer and study log:** time your work, record what you learned and keep a streak.
 - **Move to another computer:** export a `.helpmi` file in Settings and import it there.
 
 ## Install
