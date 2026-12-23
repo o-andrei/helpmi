@@ -6,6 +6,7 @@ import {
   type Drawn,
   type Flashcard,
   type FormulaText,
+  type Idea,
   type Lesson,
   type Note,
   type Question,
@@ -23,9 +24,8 @@ type Item = Record<string, unknown>;
 type Names = ReadonlySet<string>;
 
 const NO_NAMES: Names = new Set();
-const LIMIT = 500;
 
-const listOf = (value: unknown) => (Array.isArray(value) ? value.slice(0, LIMIT) : value === undefined || value === null ? [] : [value]);
+const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : value === undefined || value === null ? [] : [value]);
 const itemsOf = (value: unknown) => listOf(value).filter(isObject);
 /** Text, or a number written as one. */
 const textOf = (value: unknown) => (typeof value === "number" ? String(value) : asText(value));
@@ -165,6 +165,8 @@ function readAnswer(item: Item, names: Names) {
 function readQuestion(item: Item, keepId: boolean): Question {
   const answerPart = readAnswerWithNames(item);
   const names: Names = new Set(answerPart.type === "number" ? answerPart.variables.map((v) => v.id) : []);
+  const typed = answerPart.type === "choice" ? textsOf(item.typed) : [];
+  const wrong = ["number", "text", "blanks"].includes(answerPart.type) ? textsOf(pick(item, "wrong", "distractors")).filter((w) => answerPart.type !== "number" || isFormula(w, names)) : [];
   const rest = {
     prompt: need(rich(pick(item, "prompt", "question", "text"), names), "question text"),
     topic: textOf(item.topic),
@@ -174,8 +176,18 @@ function readQuestion(item: Item, keepId: boolean): Question {
     solution: listOf(item.solution).map((s) => rich(s, names)).filter(Boolean),
     figure: isObject(item.figure) ? readFigure(item.figure, names) : null,
     ...answerPart,
+    ...(typed.length > 0 && { typed }),
+    ...(wrong.length > 0 && { wrong }),
   };
   return { id: (keepId && asText(item.id)) || idFor(rest), ...rest };
+}
+/** A wrong answer that cannot be worked out is dropped, since the question works without it. */
+function isFormula(value: string, names: Names): boolean {
+  try {
+    return Boolean(formula(value, names));
+  } catch {
+    return false;
+  }
 }
 function readAnswerWithNames(item: Item) {
   const names = TYPE_NAMES[typeName(item)] === "number" ? new Set(readDrawn(item.variables).map((v) => v.id)) : NO_NAMES;
@@ -384,6 +396,19 @@ function readBlock(item: Item, reading: Reading): Block {
       return { show, type, prompt: need(rich(pick(item, "prompt", "text"), names), "text"), goal: formula(item.goal, names), success: rich(item.success, names), hint: textOf(item.hint) };
     case "reveal":
       return { show, type, prompt: need(textOf(pick(item, "prompt", "question")), "question"), answer: need(rich(item.answer, names), "answer") };
+    case "example":
+    case "worked_example": {
+      const steps = listOf(pick(item, "steps", "solution")).map((s) => (isObject(s) ? { title: textOf(s.title), text: rich(s.text, names) } : { title: "", text: rich(s, names) }));
+      return {
+        show,
+        type: "example",
+        title,
+        problem: need(rich(pick(item, "problem", "prompt", "text"), names), "problem"),
+        figure: isObject(item.figure) ? readFigure(item.figure, names) : null,
+        steps: need(steps.filter((s) => s.title || s.text), "steps"),
+        answer: rich(item.answer, names),
+      };
+    }
     case "table": {
       const columns = need(listOf(item.columns).map(textOf), "columns");
       const rows = listOf(item.rows).filter(Array.isArray).map((row) => columns.map((_, i) => rich(row[i], names)));
@@ -412,7 +437,7 @@ function readBlock(item: Item, reading: Reading): Block {
 }
 
 function readLesson(item: Item, keepId: boolean, report: Reading["report"]): Lesson {
-  const title = need(textOf(item.title), "title");
+  const title = need(textOf(pick(item, "title", "continues")), "title");
   const variables = readEach(namedItems(item.variables), `Lesson "${title}", variable`, report, readVariable);
   const settable = new Set(variables.map((v) => v.id));
   const { ready, stuck } = inOrder(
@@ -429,21 +454,33 @@ function readLesson(item: Item, keepId: boolean, report: Reading["report"]): Les
       blocks: readEach(section.blocks, `Lesson "${title}", "${textOf(section.title) || i + 1}", block`, report, (block) => readBlock(block, { names, settable, keepId, report })),
     }))
     .filter((section) => section.blocks.length);
-  const rest = { title, summary: textOf(item.summary), variables, formulas: ready, sections: need(sections, "sections that work") };
+  const [next, continues] = [textsOf(item.next), textOf(item.continues)];
+  const rest = { title, summary: textOf(item.summary), variables, formulas: ready, sections: need(sections, "sections that work"), ...(next.length > 0 && { next }), ...(continues && { continues }) };
   return { id: (keepId && asText(item.id)) || idFor(rest), ...rest };
 }
 
 // ---- Whole sets ----
 
-function readMap(value: unknown): ConceptMap | null {
+function readMap(value: unknown, report: Reading["report"]): ConceptMap | null {
   if (!isObject(value)) return null;
   const nodes = itemsOf(value.nodes)
-    .map((n) => ({ id: textOf(n.id), label: textOf(n.label), detail: textOf(n.detail) }))
+    .map((n): Idea => ({
+      id: textOf(n.id),
+      label: textOf(n.label),
+      detail: textOf(n.detail),
+      group: textOf(pick(n, "group", "branch")),
+      notes: textsOf(n.notes),
+      figure: isObject(n.figure) ? readFigure(n.figure, NO_NAMES) : null,
+    }))
     .filter((n) => n.id && n.label);
   const known = new Set(nodes.map((n) => n.id));
   const links = itemsOf(value.links)
     .map((l) => ({ from: textOf(l.from), to: textOf(l.to), label: textOf(l.label) }))
-    .filter((l) => known.has(l.from) && known.has(l.to));
+    .filter((l) => {
+      const works = known.has(l.from) && known.has(l.to);
+      if (!works) report(`Map link from "${l.from}" to "${l.to}": one of them is not in the map`);
+      return works;
+    });
   return nodes.length ? { nodes, links } : null;
 }
 
@@ -474,12 +511,41 @@ export function readSet(json: unknown, { isStored = false } = {}): { set: StudyS
         .map((n): Note => withId(n, { heading: textOf(n.heading), points: textsOf(n.points) }))
         .filter((n) => n.points.length),
     ),
-    conceptMap: readMap(pick(source, "conceptMap", "concept_map")),
+    conceptMap: readMap(pick(source, "conceptMap", "concept_map", "map") ?? (source.nodes ? source : null), report),
   };
   return { set, problems };
 }
 
 export const isEmpty = (set: StudySet) => !set.questions.length && !set.lessons.length && !set.flashcards.length && !set.notes.length && !set.conceptMap;
+
+const sameText = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** Adds the parts of one lesson to another. Null when both use a name for different things, which would change what a part shows. */
+function joinLessons(old: Lesson, more: Lesson): Lesson | null {
+  const meanings = (lesson: Lesson) =>
+    new Map([...lesson.variables.map((v) => [v.id, JSON.stringify([v.kind, v.min, v.max, v.options.map((o) => o.value)])] as const), ...lesson.formulas.map((f) => [f.id, f.formula.replace(/\s/g, "")] as const)]);
+  const known = meanings(old);
+  if ([...meanings(more)].some(([id, meaning]) => known.has(id) && known.get(id) !== meaning)) return null;
+  const isNew = ({ id }: { id: string }) => !known.has(id);
+  const { next: _, ...rest } = old;
+  return {
+    ...rest,
+    variables: [...old.variables, ...more.variables.filter(isNew)],
+    formulas: [...old.formulas, ...more.formulas.filter(isNew)],
+    sections: [...new Map([...old.sections, ...more.sections].map((s) => [JSON.stringify(s), s])).values()],
+    ...(more.next && { next: more.next }),
+  };
+}
+function mergeLessons(old: Lesson[], added: Lesson[]): Lesson[] {
+  const lessons = [...old];
+  for (const { continues, ...lesson } of added) {
+    const index = continues ? lessons.findIndex((l) => sameText(l.title, continues)) : -1;
+    const joined = index >= 0 && joinLessons(lessons[index], lesson);
+    if (joined) lessons[index] = joined;
+    else lessons.push(lesson);
+  }
+  return once(lessons);
+}
 
 /** Adds one set to another. Nothing already there is lost. */
 export function mergeSets(old: StudySet, added: StudySet): StudySet {
@@ -491,13 +557,16 @@ export function mergeSets(old: StudySet, added: StudySet): StudySet {
     const ids = new Map(map.nodes.map((n) => [n.id, old.conceptMap?.nodes.find((o) => o.label.toLowerCase() === n.label.toLowerCase())?.id ?? idFor(n)]));
     const links = [...old.conceptMap.links, ...map.links.map((l) => ({ ...l, from: ids.get(l.from) ?? "", to: ids.get(l.to) ?? "" }))];
     conceptMap = {
-      nodes: [...old.conceptMap.nodes, ...map.nodes.filter((n) => !known.has(n.label.toLowerCase())).map((n) => ({ ...n, id: ids.get(n.id) ?? "" }))],
+      nodes: [...old.conceptMap.nodes.map((n) => {
+        const more = map.nodes.find((m) => m.label.toLowerCase() === n.label.toLowerCase());
+        return more ? { ...n, detail: n.detail || more.detail, group: n.group || more.group, notes: [...new Set([...n.notes, ...more.notes])], figure: n.figure ?? more.figure } : n;
+      }), ...map.nodes.filter((n) => !known.has(n.label.toLowerCase())).map((n) => ({ ...n, id: ids.get(n.id) ?? "" }))],
       links: [...new Map(links.map((l) => [JSON.stringify(l), l])).values()],
     };
   }
   return {
     questions: once([...old.questions, ...added.questions]),
-    lessons: once([...old.lessons, ...added.lessons]),
+    lessons: mergeLessons(old.lessons, added.lessons),
     flashcards: once([...old.flashcards, ...added.flashcards]),
     notes: once([...old.notes, ...added.notes]),
     conceptMap,

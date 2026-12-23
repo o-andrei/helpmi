@@ -64,7 +64,8 @@ export interface Prompt {
   text: string;
 }
 
-export async function complete(config: AiConfig, prompt: Prompt, http: Http): Promise<string> {
+/** With `mayBeCut`, an answer that ran out of room is returned as far as it got. */
+export async function complete(config: AiConfig, prompt: Prompt, http: Http, { mayBeCut = false } = {}): Promise<string> {
   if (config.baseUrl === CHATGPT) return completeWithPlan(config.apiKey, config.model, prompt, http);
   const answer = (await request(config, "/chat/completions", http, {
     model: config.model,
@@ -74,7 +75,7 @@ export async function complete(config: AiConfig, prompt: Prompt, http: Http): Pr
     ],
   })) as { choices?: { message?: { content?: string }; finish_reason?: string }[] };
   const choice = answer.choices?.[0];
-  if (choice?.finish_reason === "length") throw new Error("The AI's answer was cut off. Try again with less material.");
+  if (choice?.finish_reason === "length" && !(mayBeCut && choice.message?.content)) throw new Error("The AI's answer was cut off. Try again with less material.");
   if (!choice?.message?.content) throw new Error("The AI's answer was empty. Try again.");
   return choice.message.content;
 }

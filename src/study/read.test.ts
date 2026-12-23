@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { parseLoose } from "./looseJson";
-import { buildPrompt, copiedPrompt, LESSON_EXAMPLE } from "./prompts";
+import { buildPrompt, copiedPrompt, LESSON_EXAMPLE, MAP_EXAMPLE, moreParts, withoutRepeats } from "./prompts";
 import { mergeSets, readSet } from "./read";
 import { EMPTY_SET, type Question } from "./types";
 
@@ -55,6 +55,7 @@ test("the prompt's own example works completely", () => {
   expect(set.lessons).toMatchObject([{ title: "Why cells stay small", variables: [{ kind: "slider", canPlay: true }, { kind: "choice" }, { kind: "toggle", value: 0 }] }]);
   expect(set.lessons[0].sections[0].blocks).toHaveLength(4);
   expect(set.lessons[0].sections[1].blocks.map((b) => b.type)).toEqual(["plot", "steps", "question"]);
+  expect(set.lessons[0].sections[2].blocks).toMatchObject([{ type: "example", steps: [{}, {}, {}], answer: "0.6 µm^{2} per µm^{3}" }, { type: "question", question: { type: "number", wrong: ["q / 3", "4 / q", "3 * q"] } }]);
 });
 test("a broken block, shape or formula is reported by name while the rest works", () => {
   const { set, problems } = blocks(
@@ -124,4 +125,50 @@ test("prompts carry the material, and stay copyable when it is long", () => {
   expect(copiedPrompt("lesson", "Midterm", [{ ...lecture, text: "x".repeat(40_000) }])).toMatchObject({ hasMaterial: false, text: expect.stringContaining("attached") });
   expect(() => buildPrompt("practice", "Midterm", [])).toThrow("Add some material");
   expect(() => buildPrompt("practice", "Midterm", [{ ...lecture, text: "x".repeat(500_001) }])).toThrow("too much");
+});
+
+test("the map prompt's example works completely", () => {
+  const { set, problems } = readSet(parseLoose(MAP_EXAMPLE).value);
+  expect(problems).toEqual([]);
+  expect(set.conceptMap?.nodes).toMatchObject([{ label: "The cell", group: "" }, { group: "Energy", notes: [{}, {}, {}].map(() => expect.any(String)), figure: { type: "diagram" } }, { figure: null }, { group: "Control" }]);
+  expect(readSet(JSON.parse(JSON.stringify(set)), { isStored: true })).toEqual({ set, problems: [] });
+});
+test("a second map adds its notes to ideas that are already there", () => {
+  const map = (notes: string[], detail = "") => readSet({ nodes: [{ id: "a", label: "Cell", detail, notes }] }).set;
+  expect(mergeSets(map(["one"]), map(["one", "two"], "Alive")).conceptMap?.nodes).toMatchObject([{ detail: "Alive", notes: ["one", "two"] }]);
+});
+
+const part = (title: string, patch: object = {}) => lesson({ sections: [{ title, blocks: [{ type: "text", text: `${title} {{x1}}` }] }], ...patch }).set;
+test("more parts join the lesson they continue", () => {
+  const first = part("One", { next: ["Two", "Three"] });
+  const joined = mergeSets(first, part("Two", { continues: "t", next: ["Three"], formulas: { twice: "x1 * 2" } }));
+  expect(joined.lessons).toMatchObject([{ id: first.lessons[0].id, title: "T", next: ["Three"], formulas: [{ id: "twice" }], sections: [{ title: "One" }, { title: "Two" }] }]);
+  const again = part("Two", { continues: "T", formulas: { twice: "x1 * 2" } });
+  const done = mergeSets(joined, again).lessons[0];
+  expect(done.sections).toHaveLength(2);
+  expect(done).not.toHaveProperty("next");
+  expect(done).not.toHaveProperty("continues");
+});
+test("parts that use a name for something else stay a lesson of their own", () => {
+  const { lessons } = mergeSets(part("One"), part("Two", { continues: "T", variables: [{ id: "x1", min: 0, max: 90 }] }));
+  expect(lessons).toHaveLength(2);
+  expect(lessons[1]).not.toHaveProperty("continues");
+});
+test("nothing is dropped from a very large set, and it still reads quickly", () => {
+  const sections = Array.from({ length: 300 }, (_, i) => ({ title: `Part ${i}`, blocks: Array.from({ length: 12 }, (_, j) => ({ type: "text", text: `${i}.${j} {{x1 * ${j}}} ${"word ".repeat(60)}` })) }));
+  const questions = Array.from({ length: 1500 }, (_, i) => ({ ...base, prompt: `Q${i}`, type: "text", accept: ["a"] }));
+  const { set, problems } = readSet({ questions, lessons: [{ title: "Big", variables: [{ id: "x1", min: 0, max: 5 }], sections }] });
+  expect(problems).toEqual([]);
+  const text = JSON.stringify(set);
+  const started = performance.now();
+  const { set: stored } = readSet(JSON.parse(text), { isStored: true });
+  expect(performance.now() - started).toBeLessThan(2000);
+  expect(stored.lessons[0].sections).toHaveLength(300);
+  expect(stored.questions).toHaveLength(1500);
+});
+test("the prompt for more parts carries what they need to fit", () => {
+  const first = part("One", { next: ["Two"], formulas: { twice: "x1 * 2" } }).lessons[0];
+  expect(moreParts(first, "")).toMatch(/"continues": "T"[\s\S]*Write about: Two[\s\S]*One[\s\S]*"id":"x1"[\s\S]*x1 \* 2/);
+  expect(moreParts(first, "harder problems")).toContain("Write about: harder problems");
+  expect(copiedPrompt("practice", "Midterm", [], withoutRepeats([question({ type: "text", accept: ["a"] })])).text).toContain("- Q?");
 });

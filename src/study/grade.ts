@@ -164,3 +164,23 @@ export function rightAnswer(question: Question, env: Env): string {
       return question.model;
   }
 }
+
+/** What the student answered, in words. Empty when they did not. */
+export function givenAnswer(question: Question, response: Response): string {
+  if (typeof response === "string") return response.trim() && `${response.trim()}${question.type === "number" && question.unit ? ` ${question.unit}` : ""}`;
+  const at = <T>(items: T[], i: string | number | null) => (typeof i === "number" ? items[i] : undefined);
+  switch (question.type) {
+    case "choice":
+      return response.map((i) => at(question.choices, i)).join(", ");
+    case "blanks":
+      return response.some(Boolean) ? response.map((text) => text || "–").join(", ") : "";
+    case "order":
+      return response.map((i) => at(question.items, i)).join(" → ");
+    case "match":
+      return response.some((i) => i !== null) ? question.pairs.map(([left], i) => `${left}: ${at(question.pairs, response[i])?.[1] ?? "–"}`).join("; ") : "";
+    case "sort":
+      return response.some((i) => i !== null) ? question.items.map((item, i) => `${item.text}: ${at(question.groups, response[i]) ?? "–"}`).join("; ") : "";
+    default:
+      return "";
+  }
+}

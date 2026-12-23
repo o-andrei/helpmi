@@ -22,6 +22,10 @@ interface QuestionBase {
   /** A worked solution, one step each. */
   solution: string[];
   figure: Block | null;
+  /** For a choice: other wordings that are right when it is asked without the choices. */
+  typed?: string[];
+  /** For a number, text or blank: mistakes to offer when it is asked with choices. Formulas for a number. */
+  wrong?: string[];
 }
 export type Question = QuestionBase &
   (
@@ -91,6 +95,8 @@ export type Block = { show: FormulaText | null } & (
   | { type: "steps"; title: string; steps: { title: string; text: RichText; set: Record<string, number> }[] }
   | { type: "challenge"; prompt: RichText; goal: FormulaText; success: RichText; hint: string }
   | { type: "reveal"; prompt: string; answer: RichText }
+  /** A worked problem, shown one step at a time. */
+  | { type: "example"; title: string; problem: RichText; figure: Block | null; steps: { title: string; text: RichText }[]; answer: RichText }
   | { type: "table"; title: string; columns: string[]; rows: RichText[][] }
   | { type: "timeline"; title: string; events: { when: string; title: string; text: string }[] }
   | { type: "scenario"; title: string; steps: ScenarioStep[] }
@@ -108,6 +114,10 @@ export interface Lesson {
   /** In an order where each only needs those before it. */
   formulas: { id: string; formula: FormulaText }[];
   sections: { title: string; blocks: Block[] }[];
+  /** Parts the AI still has to write. */
+  next?: string[];
+  /** The title of the lesson this adds parts to. Gone once it has joined it. */
+  continues?: string;
 }
 
 export interface Flashcard {
@@ -120,8 +130,18 @@ export interface Note {
   heading: string;
   points: string[];
 }
+export interface Idea {
+  id: string;
+  label: string;
+  detail: string;
+  /** The branch it belongs to. The main idea has none. */
+  group: string;
+  /** Worth knowing: surprises, mix-ups, ways to remember it. */
+  notes: string[];
+  figure: Block | null;
+}
 export interface ConceptMap {
-  nodes: { id: string; label: string; detail: string }[];
+  nodes: Idea[];
   links: { from: string; to: string; label: string }[];
 }
 

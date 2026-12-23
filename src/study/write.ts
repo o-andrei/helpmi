@@ -133,8 +133,11 @@ export function editWritten(old: Question, text: string): Question {
   const [question] = set.questions;
   const kept = question.type === "sort" && old.type === "sort" && old.groups.every((g) => question.groups.includes(g)) ? regroup(question, old.groups) : question;
   const points = kept.type === "open" && old.type === "open" ? { points: old.points } : {};
-  return { ...kept, ...points, id: old.id, difficulty: old.difficulty, solution: old.solution, figure: old.figure };
+  // Other wordings and usual mistakes belong to the old answer, so they go when it changes.
+  const { typed, wrong } = answerOf(old) === answerOf(kept) ? old : {};
+  return { ...kept, ...points, ...(typed && { typed }), ...(wrong && { wrong }), id: old.id, difficulty: old.difficulty, solution: old.solution, figure: old.figure };
 }
+const answerOf = (q: Question) => JSON.stringify(q.type === "choice" ? q.answers.map((i) => q.choices[i]) : q.type === "number" ? [q.answer, q.variables] : q.type === "text" ? q.accept : q.type === "blanks" ? q.prompt : q.type);
 /** Groups are listed as items mention them, so put them back in the order they had. */
 const regroup = (question: QuestionOf<"sort">, order: string[]): Question => {
   const groups = [...order, ...question.groups.filter((g) => !order.includes(g))];

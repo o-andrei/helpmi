@@ -1,5 +1,6 @@
 import type { Prompt } from "../ai/client";
 import type { Material } from "../db/exams";
+import type { Lesson, Question } from "./types";
 
 const MAX_CHARACTERS = 500_000;
 /** Chat apps turn longer pastes into files or cut them, so past this the student attaches the files instead. */
@@ -20,7 +21,10 @@ const QUESTION_TYPES = `{"type": "choice", "choices": ["", "", "", ""], "answers
 {"type": "order", "items": ["first", "second", "third"]}   in the right order; the app shuffles them
 {"type": "match", "pairs": [["term", "meaning"]]}
 {"type": "sort", "groups": ["Plant", "Animal"], "items": [{"text": "Cell wall", "group": "Plant"}]}
-{"type": "open", "model": "a full answer", "points": ["what a grader looks for"]}`;
+{"type": "open", "model": "a full answer", "points": ["what a grader looks for"]}
+The student may switch between typing and choosing, so also give, where it fits:
+- "number", "text" and "blanks" with one blank: "wrong": three answers a student gets by a typical mistake. For "number" they are formulas, such as "m / 9.8".
+- "choice" that still makes sense without seeing its choices and has a short answer: "typed": every other wording that is right.`;
 
 const FIGURE = `{"type": "plot", "x": {"label": "Time (s)", "min": 0, "max": 10}, "y": {"label": "Speed"}, "curves": [{"label": "Car", "y": "2 * x"}], "points": [{"label": "Now", "x": "t", "y": "2 * t"}]}   curves use x
 {"type": "bars", "items": [{"label": "ATP", "value": "30"}], "unit": ""}
@@ -48,11 +52,10 @@ const PRACTICE = `You write practice for a student's exam, for an app that reads
     }
   ],
   "flashcards": [{"front": "", "back": ""}],
-  "notes": [{"heading": "", "points": [""]}],
-  "concept_map": {"nodes": [{"id": "a", "label": "", "detail": ""}], "links": [{"from": "a", "to": "b", "label": "causes"}]}
+  "notes": [{"heading": "", "points": [""]}]
 }
 
-Every question has topic, difficulty (1 warm-up, 2 exam level, 3 harder), prompt, hints and explanation. "solution" is for problems with steps. The other fields depend on the type:
+Every question has topic, difficulty (1 warm-up, 2 exam level, 3 harder), prompt, hints, explanation and solution. The explanation says why the answer is right and what the likely mistake is. The solution is how to get there, one step each, so a student who was lost can follow it: every step of a calculation with its numbers (use {{formula}} for drawn ones), or the reasoning that rules the others out. The other fields depend on the type:
 ${QUESTION_TYPES}
 
 "figure" may hold one picture the question needs, or null:
@@ -60,7 +63,7 @@ ${FIGURE}
 
 ${FORMULAS}
 
-How much: 20 to 30 questions using at least five types, covering every main topic, with about a quarter at difficulty 1, half at 2 and a quarter at 3. If the material has calculations, make at least a third of the questions "number" with variables. Then 10 to 15 flashcards for terms worth memorizing, 3 to 6 notes, and a concept map of 6 to 12 ideas.
+How much: 25 to 40 questions using at least five types, covering every main topic, with about a quarter at difficulty 1, half at 2 and a quarter at 3. If the material has calculations, make at least a third of the questions "number" with variables. Then 10 to 15 flashcards for terms worth memorizing, and 3 to 6 notes.
 
 ${RULES}`;
 
@@ -106,6 +109,17 @@ export const LESSON_EXAMPLE = `{
         ]},
         {"type": "choice", "prompt": "If the radius doubles, the ratio…", "choices": ["Doubles", "Halves", "Stays the same"], "answers": [1], "explanation": "The ratio is 3 / r."}
       ]
+    },
+    {
+      "title": "Work it out",
+      "blocks": [
+        {"type": "example", "title": "Ratio of a round cell", "problem": "A round cell has a radius of 5 µm. How much surface does it have for each µm^{3} of volume?", "steps": [
+          {"title": "Write both formulas", "text": "Surface is 4πr^{2} and volume is 4/3 πr^{3}."},
+          {"title": "Divide them", "text": "4π and r^{2} cancel, which leaves 3 / r."},
+          {"title": "Put in the radius", "text": "3 / 5 = 0.6"}
+        ], "answer": "0.6 µm^{2} per µm^{3}"},
+        {"type": "number", "prompt": "Now a cell with a radius of {{q}} µm. What is its ratio?", "variables": [{"id": "q", "min": 2, "max": 12, "step": 1}], "answer": "3 / q", "tolerance": 0.02, "wrong": ["q / 3", "4 / q", "3 * q"], "hints": ["What was left after canceling?"], "explanation": "Only 3 / r is left, so a bigger radius means a smaller ratio.", "solution": ["The ratio is 3 / r", "3 / {{q}} = {{3 / q|2}}"]}
+      ]
     }
   ]
 }`;
@@ -123,51 +137,109 @@ Blocks. Any block may have "show": "formula" to appear only when that is true.
 {"type": "controls", "variables": ["id"]}
 {"type": "readout", "items": [{"label": "", "value": "{{formula|1}} unit"}]}
 ${FIGURE}
+{"type": "example", "title": "", "problem": "", "figure": null, "steps": [{"title": "", "text": ""}], "answer": ""}   a worked problem; the app shows one step at a time so the student can think ahead
 {"type": "steps", "title": "", "steps": [{"title": "", "text": "", "set": {"id": 3}}]}   walks through a process; "set" changes variables, so diagrams follow along
 {"type": "challenge", "prompt": "", "goal": "formula", "success": "", "hint": ""}   the student changes variables until the goal is true
 {"type": "scenario", "title": "", "steps": [{"id": "a", "text": "", "options": [{"label": "", "feedback": "", "next": "b"}]}]}   a decision or a case; a wrong option leads back to its own step, and null ends it
 {"type": "timeline", "title": "", "events": [{"when": "", "title": "", "text": ""}]}
 {"type": "reveal", "prompt": "predict this first", "answer": ""}
 {"type": "columns", "columns": [[blocks], [blocks]]}   side by side, for controls next to a diagram
-Any practice question, with "prompt" and "explanation":
+Any practice question, with "prompt", "hints", "explanation" and "solution" (its steps):
 ${QUESTION_TYPES}
 
 ${FORMULAS}
 
 What to make
-- One lesson of 3 to 6 sections on the ideas that are hardest to get from reading. Start from something to try, not from a definition.
-- At least one simulation or model with 2 to 5 variables, a diagram or plot that reacts to them, and a challenge that can only be solved by understanding it. If the subject has no numbers, model it anyway: switches for causes, a scenario with real decisions, a map or process drawn as a diagram the student steps through, or a timeline.
-- Diagrams should look like the thing itself, with labelled parts that explain themselves when clicked. Use 8 to 40 shapes, and keep every shape and label inside width and height without overlap for all values of the variables.
-- Ask for a prediction before showing a result, and end with 3 to 5 questions.
+- One lesson that covers all of the material, with one section for each idea: usually 6 to 15 sections of 5 to 12 blocks. Length is welcome. Do not summarize to save space.
+- Teach before you test. Each section explains its idea fully in several text and callout blocks (what it is, why it works, where it is used, what people get wrong) around something to try. Start from something to try, not from a definition.
+- Example problems are required. Every section with something to solve, apply or analyze has one or two "example" blocks, each step saying what is done and why, followed by 2 to 4 questions of the same kind that get harder. Use "number" with variables for calculations, so they can be tried again with new numbers. In subjects without calculations, work through a case, a passage, a source or a diagnosis the same way.
+- If all of it does not fit in one answer, end after a complete section, close the JSON properly and list the titles of the sections still to write in "next": ["", ""] beside "sections". The app then asks you for them. Never shorten sections to make them fit.
+- In most sections, a simulation or model with 2 to 5 variables, a diagram or plot that reacts to them, and a challenge that can only be solved by understanding it. If the subject has no numbers, model it anyway: switches for causes, a scenario with real decisions, a map or process drawn as a diagram the student steps through, or a timeline.
+- Diagrams should look like the thing itself, with labelled parts that explain themselves when clicked. Use 8 to 60 shapes, and keep every shape and label inside width and height without overlap for all values of the variables.
+- Ask for a prediction before showing a result, and end the lesson with a mixed section of 6 to 10 questions from all of it.
 - Try the smallest and largest value of each variable in your head. Nothing should divide by zero, leave the diagram or make a challenge impossible.
 
 ${RULES}`;
 
-export type Kind = "practice" | "lesson";
-const SYSTEM: Record<Kind, string> = { practice: PRACTICE, lesson: LESSON };
+/** Checked by a test, like the lesson's. */
+export const MAP_EXAMPLE = `{
+  "kind": "map",
+  "nodes": [
+    {"id": "cell", "label": "The cell", "detail": "The smallest thing that is alive", "notes": ["You have about as many bacterial cells as cells of your own"]},
+    {"id": "mito", "label": "Mitochondria", "group": "Energy", "detail": "Turn sugar and oxygen into ATP",
+     "notes": ["They have their own DNA, because they were once free bacteria", "Often mixed up with chloroplasts, which make the sugar", "Remember: folds mean more room for the work"],
+     "figure": {"type": "diagram", "width": 100, "height": 50, "shapes": [
+       {"kind": "ellipse", "x": 50, "y": 25, "rx": 40, "ry": 20, "fill": "amber", "opacity": 0.3, "stroke": "amber", "label": "Outer membrane", "info": "Lets small molecules through"},
+       {"kind": "polyline", "points": [[18, 25], [26, 14], [34, 36], [42, 14], [50, 36], [58, 14], [66, 36], [74, 14], [82, 25]], "stroke": "red", "label": "Folds", "info": "Where ATP is made"}
+     ]}},
+    {"id": "atp", "label": "ATP", "group": "Energy", "detail": "The charge that every job in the cell is paid with", "notes": ["You recycle about your own weight in ATP every day"]},
+    {"id": "dna", "label": "DNA", "group": "Control", "detail": "The instructions for every protein", "notes": ["Stretched out, one cell holds about two meters of it"]}
+  ],
+  "links": [
+    {"from": "cell", "to": "mito", "label": "gets energy from"},
+    {"from": "mito", "to": "atp", "label": "make"},
+    {"from": "cell", "to": "dna", "label": "is controlled by"},
+    {"from": "dna", "to": "mito", "label": "holds most instructions for"}
+  ]
+}`;
+
+const MAP = `You draw the map of a subject for a student, for an app that turns your JSON into a picture they can click through. It should show at a glance how everything fits together, and make each idea worth clicking on.
+
+This is a small example of the format. Yours should be larger:
+${MAP_EXAMPLE}
+
+- The first node is the main idea and has no "group". Every other node has a "group": the name of its branch, one to three words. Use 4 to 7 branches with 3 to 7 ideas each, 20 to 40 ideas in all, covering all of the material.
+- "label" is one to four words. "detail" is one or two sentences in plain words that say what it is, without using the label.
+- "notes" are 2 to 4 per idea, and the reason to click: a surprising fact, a mix-up to avoid, a way to remember it, a real use, or why it is on the exam. No filler, and nothing that repeats "detail". They may go a little beyond the study material when you are certain they are true.
+- "figure" is a small picture for every idea that can be drawn, counted or plotted, at least a third of them. Draw the thing itself with labelled parts that explain themselves when clicked. Leave it out for the rest. Formulas in it are only numbers, since a map has no variables:
+${FIGURE}
+- "links" read as a sentence: "Mitochondria" "make" "ATP". Use exact verbs, never "relates to". Link the main idea to at least one idea in each branch, and add 8 or more links between different branches, because those are what students miss.
+
+${RULES}`;
+
+export type Kind = "practice" | "lesson" | "map";
+const SYSTEM: Record<Kind, string> = { practice: PRACTICE, lesson: LESSON, map: MAP };
+
+/** Asks for questions that are not in the set yet. */
+export function withoutRepeats(questions: Question[]): string {
+  if (!questions.length) return "";
+  const known = questions.slice(-150).map((q) => `- ${q.prompt.replace(/\s+/g, " ").slice(0, 100)}`);
+  return `The student already has these questions. Write new ones that go further or cover what is missing:\n${known.join("\n")}`;
+}
+
+/** Asks for more parts of a lesson, which join it when the answer is pasted. */
+export function moreParts(lesson: Lesson, wish: string): string {
+  const variables = lesson.variables.map(({ id, label, kind, min, max, step, value, unit, options }) => (kind === "choice" ? { id, label, options, value } : kind === "toggle" ? { id, label, value: value === 1 } : { id, label, min, max, step, value, unit }));
+  const wanted = wish.trim() || (lesson.next?.length ? lesson.next.join("; ") : "what the material covers and the lesson does not yet, then harder example problems");
+  return `This time, do not write a new lesson. Add to the one the student already has.
+- Use "title": ${JSON.stringify(lesson.title)} and also "continues": ${JSON.stringify(lesson.title)}. Put only the new sections in "sections".
+- Write about: ${wanted}
+- It already has these sections, so do not repeat them: ${lesson.sections.map((s) => s.title).join("; ")}
+- Copy exactly every existing variable and formula that your sections use into "variables" and "formulas". Give new ones names that are not taken. Existing variables: ${JSON.stringify(variables)}. Existing formulas: ${JSON.stringify(lesson.formulas)}.`;
+}
 
 const materialText = (name: string, materials: Material[]) =>
   [`Subject: ${name}`, ...materials.map((m) => `--- ${m.bucket === "lecture" ? "Lecture material" : "Practice exam"}: ${m.name} ---\n${m.text}`)].join("\n\n");
 
 /** For the connected AI. */
-export function buildPrompt(kind: Kind, name: string, materials: Material[]): Prompt {
+export function buildPrompt(kind: Kind, name: string, materials: Material[], more = ""): Prompt {
   if (!materials.length) throw new Error("Add some material first.");
   if (materials.reduce((sum, m) => sum + m.text.length, 0) > MAX_CHARACTERS) throw new Error("That is too much material at once. Remove a file and try again.");
-  return { system: SYSTEM[kind] + styleNote(materials), text: materialText(name, materials) };
+  return { system: [SYSTEM[kind] + styleNote(kind, materials), more].filter(Boolean).join("\n\n"), text: materialText(name, materials) };
 }
-const styleNote = (materials: Material[]) =>
-  materials.some((m) => m.bucket === "practice") ? "\n\nMatch the style and difficulty of the practice exams, but do not copy their questions." : "";
+const styleNote = (kind: Kind, materials: Material[]) =>
+  kind !== "map" && materials.some((m) => m.bucket === "practice") ? "\n\nMatch the style and difficulty of the practice exams, but do not copy their questions." : "";
 
 /** For any AI app. Short material goes along, and longer material is attached by the student. */
-export function copiedPrompt(kind: Kind, name: string, materials: Material[]): { text: string; hasMaterial: boolean } {
+export function copiedPrompt(kind: Kind, name: string, materials: Material[], more = ""): { text: string; hasMaterial: boolean } {
   const material = materialText(name, materials);
   const hasMaterial = materials.length > 0 && material.length <= MAX_COPIED;
   const source = hasMaterial
     ? `The study material:\n\n${material}`
     : `Subject: ${name}\nThe study material is attached to this message, or comes in the next one. If you have none yet, ask for it and wait.`;
-  return { text: `${SYSTEM[kind]}${styleNote(materials)}\n\n${source}`, hasMaterial };
+  return { text: [SYSTEM[kind] + styleNote(kind, materials), more, source].filter(Boolean).join("\n\n"), hasMaterial };
 }
 
 /** Sent back to the AI when parts of its answer did not work. */
 export const fixPrompt = (problems: string[]) =>
-  `Some parts of your JSON did not work in the app:\n${problems.map((p) => `- ${p}`).join("\n")}\n\nAnswer again with one JSON object in the same format that holds only corrected versions of these parts. For a lesson, send the whole lesson.`;
+  `Some parts of your JSON did not work in the app:\n${problems.map((p) => `- ${p}`).join("\n")}\n\nAnswer again with one JSON object in the same format that holds only corrected versions of these parts. For a lesson or a map, send all of it again.`;
