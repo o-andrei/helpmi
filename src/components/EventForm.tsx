@@ -9,7 +9,7 @@ import { Button, Checkbox, Dialog, ErrorText, Field, fieldClass } from "./ui";
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const BLANK: EventInput = { courseId: null, title: "", days: [], startTime: "", endTime: "", startDate: "", endDate: "" };
 
-type Schedule = Omit<EventInput, "courseId" | "title">;
+type Schedule = Omit<EventInput, "courseId" | "title" | "notes">;
 
 /** The days, times and dates of a weekly event. */
 export function ScheduleFields({ value, onChange }: { value: Schedule; onChange: (patch: Partial<Schedule>) => void }) {
@@ -125,6 +125,9 @@ export function EventForm({ event, date, initial, onSaved, onCancel }: Props) {
       ) : (
         <ScheduleFields value={form} onChange={set} />
       )}
+      <Field label="Notes">
+        <textarea className={fieldClass} rows={2} placeholder="Room, what to bring…" value={form.notes ?? ""} onChange={(e) => set({ notes: e.target.value })} />
+      </Field>
       {event && !once && event.skippedDates.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
           Skipped:

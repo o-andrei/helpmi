@@ -19,7 +19,11 @@ export function hourRange(events: Timed[]): { from: number; to: number } | null 
 }
 
 /** Pixels per hour. A long day is condensed to fit the screen, down to where a 50-minute class still reads well. */
-export const hourHeight = (hours: number): number => Math.min(84, Math.max(48, Math.round(540 / hours)));
+export const hourHeight = (hours: number, min = 48, max = 84): number => Math.min(max, Math.max(min, Math.round(540 / hours)));
+
+/** How many hours below the top the current time belongs, kept within the grid. */
+export const nowOffset = ({ from, to }: { from: number; to: number }, now: Date): number =>
+  Math.min(Math.max(now.getHours() + now.getMinutes() / 60, from), to) - from;
 
 /** Puts events that overlap side by side. Expects them sorted by start time. */
 export function placeEvents<T extends Timed>(events: T[]): { event: T; lane: number; lanes: number }[] {

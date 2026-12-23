@@ -48,7 +48,7 @@ test("materials and the study set belong to their exam", async () => {
 test("a recurring event round-trips as one row", async () => {
   const course = await saveCourse(db, { name: "S", code: "BIO 101", color: "#000" });
   const id = await saveEvent(db, { ...event, courseId: course.id });
-  expect(await listEvents(db)).toEqual([{ ...event, courseId: course.id, id, skippedDates: [] }]);
+  expect(await listEvents(db)).toEqual([{ ...event, courseId: course.id, id, skippedDates: [], notes: "" }]);
   await saveEvent(db, { ...event, days: [2] }, id);
   expect(await listEvents(db)).toMatchObject([{ id, days: [2], courseId: null }]);
   await deleteEvent(db, id);
@@ -63,4 +63,10 @@ test.each([
   [{ startDate: "" }, "date"],
 ])("an event with %j is refused", async (patch, message) => {
   await expect(saveEvent(db, { ...event, ...patch })).rejects.toThrow(message);
+});
+test("an event keeps its notes", async () => {
+  const id = await saveEvent(db, { ...event, notes: " Room 12 " });
+  expect(await listEvents(db)).toMatchObject([{ notes: "Room 12" }]);
+  await saveEvent(db, { ...event, notes: "Room 14" }, id);
+  expect(await listEvents(db)).toMatchObject([{ notes: "Room 14" }]);
 });

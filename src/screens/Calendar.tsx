@@ -1,13 +1,14 @@
-import { useState } from "react";
+import { Fragment, type ReactNode, useState } from "react";
 import type { Go } from "../app/routes";
-import { useQuery } from "../app/store";
+import { useQuery, useStore } from "../app/store";
+import { useNow } from "../app/useNow";
 import { AssignmentForm, EditAssignment } from "../components/AssignmentForm";
-import { CalendarButton, type CalendarItem } from "../components/CalendarItem";
+import { CalendarEntry, type CalendarItem, CalendarKey } from "../components/CalendarItem";
 import { CalendarSelection } from "../components/CalendarSelection";
 import { EditEvent, EventForm } from "../components/EventForm";
 import { Button, Dialog, Dot, PageHeader, Segmented } from "../components/ui";
-import { WeekGrid } from "../components/WeekGrid";
-import { listAssignments } from "../db/assignments";
+import { TimeGrid } from "../components/TimeGrid";
+import { listAssignments, setStatus } from "../db/assignments";
 import { listCourses } from "../db/courses";
 import { listEvents } from "../db/events";
 import { listExams } from "../db/exams";
@@ -19,6 +20,7 @@ const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const VIEWS = [
   ["month", "Month"],
   ["week", "Week"],
+  ["day", "Day"],
 ] as const;
 const KINDS = [
   ["assignment", "Assignment"],
@@ -35,6 +37,29 @@ function weekTitle(dates: string[]): string {
   const [first, last] = [dates[0], dates[6]];
   const end = monthOf(first) === monthOf(last) ? "" : `${monthOf(last)} `;
   return `${monthOf(first)} ${Number(first.slice(8))} – ${end}${Number(last.slice(8))}, ${last.slice(0, 4)}`;
+}
+
+/** A day's items. Today also has a line between what has started and what is still to come. */
+function MonthDay({ items, now, entry }: { items: CalendarItem[]; now?: Date; entry: (item: CalendarItem) => ReactNode }) {
+  const time = now && splitDueAt(now.toISOString()).time;
+  const next = items.findIndex((item) => item.kind === "event" && !!time && item.source.startTime > time);
+  const line = time && (
+    <li key="now" className="flex items-center gap-1 text-[10px] leading-3 font-semibold text-danger">
+      {formatTime(time)}
+      <span aria-hidden="true" className="h-px flex-1 bg-danger" />
+    </li>
+  );
+  return (
+    <ul className="mt-1 flex flex-col gap-1">
+      {items.map((item, i) => (
+        <Fragment key={item.key}>
+          {i === next && line}
+          <li>{entry(item)}</li>
+        </Fragment>
+      ))}
+      {next < 0 && line}
+    </ul>
+  );
 }
 
 function AddOnDay({ slot, onClose }: { slot: Slot; onClose: () => void }) {
@@ -56,9 +81,11 @@ function AddOnDay({ slot, onClose }: { slot: Slot; onClose: () => void }) {
 }
 
 export function Calendar({ go }: { go: Go }) {
-  const today = new Date();
-  const [view, setView] = useState<"month" | "week">("month");
-  const [anchor, setAnchor] = useState(today);
+  const { db, changed } = useStore();
+  const now = useNow();
+  const today = toLocalDate(now);
+  const [view, setView] = useState<"month" | "week" | "day">("month");
+  const [anchor, setAnchor] = useState(now);
   const [opened, setOpened] = useState<CalendarItem>();
   const [adding, setAdding] = useState<Slot>();
   const [hidden, setHidden] = useState<string[]>([]);
@@ -76,25 +103,27 @@ export function Calendar({ go }: { go: Go }) {
       return { date, color: course?.color, code: course?.code || course?.name || "" };
     };
     const all: CalendarItem[] = [
-      ...exams.filter((e) => e.examDate === date).map((e) => ({ ...about(e), kind: "exam" as const, key: `exam ${e.id}`, title: e.name, source: e })),
-      ...occurrencesOn(events, date).map((e) => ({ ...about(e), kind: "event" as const, key: `event ${e.id} ${date}`, title: e.title, source: e })),
+      ...exams.filter((e) => e.examDate === date).map((e) => ({ ...about(e), kind: "exam" as const, key: `exam ${e.id}`, title: e.name, notes: "", source: e })),
       ...assignments
         .filter((a) => a.dueAt && localDateOf(a.dueAt) === date)
         .map((a) => {
           const { time } = splitDueAt(a.dueAt);
-          return { ...about(a), kind: "assignment" as const, key: `assignment ${a.id}`, title: a.title, source: a, time: time && `Due ${formatTime(time)}` };
+          return { ...about(a), kind: "assignment" as const, key: `assignment ${a.id}`, title: a.title, notes: a.description, source: a, time: time && `Due ${formatTime(time)}` };
         }),
+      ...occurrencesOn(events, date).map((e) => ({ ...about(e), kind: "event" as const, key: `event ${e.id} ${date}`, title: e.title, notes: e.notes, source: e })),
     ];
     return all.filter((item) => !hidden.includes(item.source.courseId ?? ""));
   };
 
-  const weeks = view === "month" ? monthWeeks(anchor.getFullYear(), anchor.getMonth()) : [weekOf(anchor)];
-  const step = (by: number) =>
-    setAnchor(
-      view === "month"
-        ? new Date(anchor.getFullYear(), anchor.getMonth() + by, 1)
-        : new Date(anchor.getFullYear(), anchor.getMonth(), anchor.getDate() + by * 7),
-    );
+  const step = (by: number) => {
+    const [year, month, date] = [anchor.getFullYear(), anchor.getMonth(), anchor.getDate()];
+    setAnchor(view === "month" ? new Date(year, month + by, 1) : new Date(year, month, date + by * (view === "week" ? 7 : 1)));
+  };
+  const title = {
+    month: anchor.toLocaleDateString("en-US", { month: "long", year: "numeric" }),
+    week: weekTitle(weekOf(anchor)),
+    day: labelOf(toLocalDate(anchor)),
+  }[view];
 
   /** Adds the items, or removes them if all of them were already chosen. */
   const toggle = (items: CalendarItem[]) => {
@@ -111,6 +140,18 @@ export function Calendar({ go }: { go: Go }) {
     else if (item.kind === "exam") go({ screen: "exam", examId: item.source.id });
     else setOpened(item);
   };
+  const entry = (item: CalendarItem) => (
+    <CalendarEntry
+      item={item}
+      detailed={view === "day"}
+      selected={selection?.has(item.key)}
+      onClick={() => clickItem(item)}
+      onTick={async (assignment, done) => {
+        await setStatus(db, assignment.source.id, done ? "done" : "todo");
+        changed();
+      }}
+    />
+  );
   const add = (slot: Slot) => !selection && setAdding(slot);
   const toggleCourse = (id: string) => {
     setHidden(hidden.includes(id) ? hidden.filter((h) => h !== id) : [...hidden, id]);
@@ -119,23 +160,23 @@ export function Calendar({ go }: { go: Go }) {
   };
 
   const dayHeader = (date: string) => {
-    const isToday = date === toLocalDate(today);
-    const number = `grid size-6 place-items-center rounded-[7px] text-sm leading-[17px] font-medium ${isToday ? "bg-accent font-semibold text-on-accent" : ""}`;
+    const isToday = date === today;
+    const number = `grid size-6 place-items-center rounded-[7px] text-[13px] leading-4 font-medium focus-visible:outline-2 focus-visible:outline-accent ${isToday ? "bg-accent font-semibold text-on-accent" : "hover:bg-accent-soft"}`;
     return (
       <div className="flex items-center gap-1.5">
-        {selection ? (
-          <button
-            type="button"
-            aria-label={`Select ${labelOf(date)}`}
-            onClick={() => toggle(itemsOn(date))}
-            className={`${number} ring-1 ring-line-strong hover:ring-accent focus-visible:outline-2 focus-visible:outline-accent`}
-          >
-            {Number(date.slice(8))}
-          </button>
-        ) : (
-          <span className={number}>{Number(date.slice(8))}</span>
-        )}
-        {view === "week" && <span className={`text-[13px] font-medium ${isToday ? "text-accent" : "text-muted"}`}>{WEEKDAYS[noon(date).getDay()]}</span>}
+        <button
+          type="button"
+          aria-label={`${selection ? "Select" : "Show"} ${labelOf(date)}`}
+          onClick={() => {
+            if (selection) return toggle(itemsOn(date));
+            setAnchor(noon(date));
+            setView("day");
+          }}
+          className={`${number} ${selection ? "ring-1 ring-line-strong hover:ring-accent" : ""}`}
+        >
+          {Number(date.slice(8))}
+        </button>
+        {view !== "month" && <span className={`text-[13px] font-medium ${isToday ? "text-accent" : "text-muted"}`}>{WEEKDAYS[noon(date).getDay()]}</span>}
         {!selection && (
           <button
             type="button"
@@ -153,11 +194,11 @@ export function Calendar({ go }: { go: Go }) {
 
   return (
     <>
-      <PageHeader title={view === "week" ? weekTitle(weekOf(anchor)) : anchor.toLocaleDateString("en-US", { month: "long", year: "numeric" })}>
+      <PageHeader title={title}>
         <Button aria-label={`Previous ${view}`} onClick={() => step(-1)}>
           ‹
         </Button>
-        <Button aria-label={`Current ${view}`} onClick={() => setAnchor(today)}>
+        <Button aria-label={`Current ${view}`} onClick={() => setAnchor(now)}>
           Today
         </Button>
         <Button aria-label={`Next ${view}`} onClick={() => step(1)}>
@@ -166,8 +207,8 @@ export function Calendar({ go }: { go: Go }) {
         <Segmented label="Calendar view" options={VIEWS} value={view} onChange={setView} />
         {!selection && <Button onClick={() => setSelection(new Map())}>Select</Button>}
       </PageHeader>
-      {courses.length > 0 && (
-        <div role="group" aria-label="Courses to show" className="mb-3 flex flex-wrap gap-2">
+      <div className="mb-3 flex items-center gap-4">
+        <div role="group" aria-label="Courses to show" className="flex flex-wrap gap-2">
           {courses.map((course) => (
             <button
               key={course.id}
@@ -182,53 +223,53 @@ export function Calendar({ go }: { go: Go }) {
             </button>
           ))}
         </div>
-      )}
+        <CalendarKey />
+      </div>
       {selection && (
         <div className="sticky top-0 z-10 mb-3">
           <CalendarSelection items={[...selection.values()]} onDone={() => setSelection(undefined)} />
         </div>
       )}
-      {view === "week" ? (
-        <WeekGrid
-          dates={weekOf(anchor)}
-          itemsOn={itemsOn}
-          labelOf={labelOf}
-          dayHeader={dayHeader}
-          isSelected={(item) => selection?.has(item.key)}
-          onItem={clickItem}
-          onSlot={(date, slot) => add({ date, ...slot })}
-        />
-      ) : (
+      {view === "month" ? (
         <div className="overflow-hidden rounded-[14px] border border-line bg-line">
-          <div className="grid grid-cols-7 bg-canvas py-2.5 text-center text-[13px] leading-4 font-medium text-muted">
+          <div className="grid grid-cols-7 bg-canvas py-1.5 text-center text-xs font-medium text-muted">
             {WEEKDAYS.map((day) => (
               <span key={day}>{day}</span>
             ))}
           </div>
           <div className="grid grid-cols-7 gap-px pt-px">
-            {weeks.flat().map((date, i) => {
-              if (!date) return <div key={`blank-${i}`} className="min-h-[117px] bg-canvas" />;
-              return (
-                <div
-                  key={date}
-                  role="group"
-                  aria-label={labelOf(date)}
-                  onClick={(e) => e.target === e.currentTarget && add({ date })}
-                  className={`group/day min-h-[117px] min-w-0 p-2 ${date === toLocalDate(today) ? "bg-today" : "bg-surface"}`}
-                >
-                  {dayHeader(date)}
-                  <ul className="mt-1.5 flex flex-col gap-1">
-                    {itemsOn(date).map((item) => (
-                      <li key={item.key}>
-                        <CalendarButton item={item} selected={selection?.has(item.key)} onClick={() => clickItem(item)} />
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              );
-            })}
+            {monthWeeks(anchor.getFullYear(), anchor.getMonth())
+              .flat()
+              .map((date, i) =>
+                date ? (
+                  <div
+                    key={date}
+                    role="group"
+                    aria-label={labelOf(date)}
+                    onClick={(e) => e.target === e.currentTarget && add({ date })}
+                    className={`group/day min-h-[88px] min-w-0 p-1.5 ${date === today ? "bg-today" : "bg-surface"}`}
+                  >
+                    {dayHeader(date)}
+                    <MonthDay items={itemsOn(date)} now={date === today ? now : undefined} entry={entry} />
+                  </div>
+                ) : (
+                  <div key={`blank-${i}`} className="min-h-[88px] bg-canvas" />
+                ),
+              )}
           </div>
         </div>
+      ) : (
+        <TimeGrid
+          dates={view === "week" ? weekOf(anchor) : [toLocalDate(anchor)]}
+          now={now}
+          itemsOn={itemsOn}
+          labelOf={labelOf}
+          dayHeader={dayHeader}
+          dueItem={entry}
+          isSelected={(item) => selection?.has(item.key)}
+          onItem={clickItem}
+          onSlot={(date, slot) => add({ date, ...slot })}
+        />
       )}
       {adding && <AddOnDay slot={adding} onClose={() => setAdding(undefined)} />}
       {opened?.kind === "event" && <EditEvent event={opened.source} date={opened.date} onClose={() => setOpened(undefined)} />}

@@ -100,18 +100,21 @@ export function Segmented<T extends string>({
   );
 }
 
-export function Checkbox({ label, checked, onChange }: { label: string; checked: boolean; onChange: (on: boolean) => void }) {
+type CheckboxProps = { label: string; checked: boolean; onChange: (on: boolean) => void; size?: number; color?: string };
+
+export function Checkbox({ label, checked, onChange, size = 18, color }: CheckboxProps) {
   return (
-    <span className="relative grid size-[18px] shrink-0 place-items-center">
+    <span className="relative grid shrink-0 place-items-center" style={{ width: size, height: size }}>
       <input
         type="checkbox"
         aria-label={label}
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
-        className="size-[18px] cursor-pointer appearance-none rounded-[5px] border-[1.5px] border-line-strong bg-surface checked:border-accent checked:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        style={checked ? undefined : { borderColor: color }}
+        className="size-full cursor-pointer appearance-none rounded-[28%] border-[1.5px] border-line-strong bg-surface checked:border-accent checked:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       />
       {checked && (
-        <svg aria-hidden="true" viewBox="0 0 18 18" className="pointer-events-none absolute size-[18px] text-on-accent" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <svg aria-hidden="true" viewBox="0 0 18 18" className="pointer-events-none absolute size-full text-on-accent" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
           <path d="M4.5 9.2l3 3 6-6.4" />
         </svg>
       )}

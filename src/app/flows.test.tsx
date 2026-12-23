@@ -536,3 +536,51 @@ test("the week shows only the hours in use, with boxes as tall as they are long"
   const height = async (name: RegExp) => Number.parseFloat((await inDay("Monday, January 5", name)).style.height);
   expect(await height(/Lab/)).toBeCloseTo((await height(/Lecture/)) * 2 + 2);
 });
+
+test("a day can be opened to see its notes and add some", async () => {
+  await saveEvent(db, { ...lecture, notes: "Bring the lab sheet" });
+  await saveAssignment(db, { courseId: null, title: "HW 3", description: "Pages 4 to 9", dueAt: "2026-01-07", weight: null });
+  await calendar();
+  expect(screen.queryByText("Bring the lab sheet")).toBeNull();
+  await click("Show Wednesday, January 7");
+  expect(await screen.findByRole("heading", { level: 1, name: "Wednesday, January 7" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Day" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByText("Bring the lab sheet")).toBeVisible();
+  expect(screen.getByText("Pages 4 to 9")).toBeVisible();
+
+  await openLecture("Wednesday, January 7");
+  await user.clear(screen.getByLabelText("Notes"));
+  await user.type(screen.getByLabelText("Notes"), "Quiz today");
+  await user.click(screen.getByRole("checkbox", { name: "Only this day" }));
+  await click("Save this day");
+  expect(await screen.findByText("Quiz today")).toBeVisible();
+  await click("Next day");
+  await click("Next day");
+  expect(await screen.findByText("Bring the lab sheet")).toBeVisible();
+});
+
+test("an assignment can be ticked off on the calendar", async () => {
+  await saveAssignment(db, { courseId: null, title: "HW 3", description: "", dueAt: "2026-01-07", weight: null });
+  await calendar();
+  await user.click(within(await day("Wednesday, January 7")).getByRole("checkbox", { name: "HW 3" }));
+  await waitFor(async () => expect(await listAssignments(db)).toMatchObject([{ status: "done" }]));
+});
+
+test("the current time is marked on today only", async () => {
+  await saveEvent(db, lecture);
+  await calendar();
+  expect(within(await day("Monday, January 5")).getByText("9:00am")).toBeVisible();
+  expect(screen.getAllByText("9:00am")).toHaveLength(1);
+  await click("Week");
+  expect(await screen.findByText("9:00am")).toBeVisible();
+  await click("Next week");
+  await waitFor(() => expect(screen.queryByText("9:00am")).toBeNull());
+});
+
+test("outside the hours shown, the current time never stands in for an hour", async () => {
+  await saveEvent(db, { ...lecture, startTime: "10:00", endTime: "12:00" });
+  await calendar();
+  await click("Week");
+  expect(await screen.findByText("9:00am")).toBeVisible();
+  expect(screen.getByText("10am")).toBeVisible();
+});
