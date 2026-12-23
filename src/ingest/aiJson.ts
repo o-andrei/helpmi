@@ -51,7 +51,7 @@ export function asTime(value: unknown): string {
   return /^([01]\d|2[0-3]):[0-5]\d$/.test(time) ? time : "";
 }
 
-function asWeight(value: unknown): number | null {
+export function asWeight(value: unknown): number | null {
   const weight = typeof value === "string" ? Number.parseFloat(value) : value;
   return typeof weight === "number" && weight >= 0 && weight <= 100 ? weight : null;
 }

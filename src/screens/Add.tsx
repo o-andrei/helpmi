@@ -3,62 +3,27 @@ import { useStore } from "../app/store";
 import { useTask } from "../app/useTask";
 import { loadAiConfig } from "../ai/client";
 import { extractAssignments, parseQuickAdd } from "../ai/extract";
+import { AnyAi } from "../components/AnyAi";
 import { AssignmentForm } from "../components/AssignmentForm";
 import { EventForm } from "../components/EventForm";
 import { DropZone } from "../components/FilePicker";
-import { Review } from "../components/Review";
+import { codesOf, useFound } from "../components/useFound";
 import { Button, Card, ErrorText, Field, fieldClass, PageHeader, Section, Segmented } from "../components/ui";
-import { type Course, listCourses } from "../db/courses";
+import { listCourses } from "../db/courses";
 import { splitDueAt } from "../domain/due";
 import { MATERIAL_TYPES } from "../files/extractText";
 import { readFile } from "../files/readFile";
 import { http } from "../http";
-import type { SmartItem } from "../ingest/smartInsert";
 
 const TABS = [
   ["quick", "Quick add"],
   ["syllabus", "From syllabus"],
+  ["any", "Any AI app"],
 ] as const;
 const MANUAL = [
   ["assignment", "Assignment"],
   ["event", "Weekly event"],
 ] as const;
-
-type Found = { items: SmartItem[]; courses: Course[]; batch: number };
-
-/** What the AI found, waiting for review, and the message after saving. */
-function useFound(noun: string) {
-  const [found, setFound] = useState<Found>();
-  const [message, setMessage] = useState("");
-  return {
-    show: (items: SmartItem[], courses: Course[]) => {
-      setFound({ items, courses, batch: Date.now() });
-      setMessage(items.length ? "" : `No ${noun}s were found.`);
-    },
-    view: (
-      <>
-        {found && (
-          <Review
-            key={found.batch}
-            items={found.items}
-            courses={found.courses}
-            onAdded={(count, finished) => {
-              setMessage(`Added ${count} ${noun}${count === 1 ? "" : "s"}.`);
-              if (finished) setFound(undefined);
-            }}
-          />
-        )}
-        {message && (
-          <p role="status" className="text-sm text-muted">
-            {message}
-          </p>
-        )}
-      </>
-    ),
-  };
-}
-
-const codesOf = (courses: Course[]) => courses.map((c) => c.code || c.name);
 
 function QuickAdd() {
   const { db } = useStore();
@@ -169,7 +134,7 @@ function FromSyllabus() {
 }
 
 export function Add() {
-  const [tab, setTab] = useState<"quick" | "syllabus">("quick");
+  const [tab, setTab] = useState<(typeof TABS)[number][0]>("quick");
   return (
     <>
       <PageHeader title="Add" subtitle="Import assignments or add one by hand" />
@@ -177,7 +142,9 @@ export function Add() {
         <div>
           <Segmented label="How to add" options={TABS} value={tab} onChange={setTab} />
         </div>
-        {tab === "quick" ? <QuickAdd /> : <FromSyllabus />}
+        {tab === "quick" && <QuickAdd />}
+        {tab === "syllabus" && <FromSyllabus />}
+        {tab === "any" && <AnyAi />}
       </div>
     </>
   );

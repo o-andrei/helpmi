@@ -9,7 +9,7 @@ const normalize = (text: string) =>
     .trim();
 
 /** Finds the course a text such as "BIO 101 A Term 1" refers to, by code or exact name. */
-export function matchCourse(courses: Course[], hint: string | null): Course | undefined {
+export function matchCourse<C extends Pick<Course, "name" | "code">>(courses: C[], hint: string | null): C | undefined {
   if (!hint) return undefined;
   const wanted = normalize(hint);
   return courses.find((course) => {

@@ -4,7 +4,7 @@ import { useStore } from "../app/store";
 import { type Course, deleteCourse, saveCourse } from "../db/courses";
 import { Button, Dialog, ErrorText, Field, fieldClass } from "./ui";
 
-const COLORS = [
+export const COLORS = [
   ["#3b82f6", "Blue"],
   ["#8b5cf6", "Purple"],
   ["#10b981", "Green"],

@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { listAssignments, saveAssignment } from "../db/assignments";
-import { saveCourse } from "../db/courses";
+import { listCourses, saveCourse } from "../db/courses";
 import type { Db } from "../db/db";
 import { listEvents, saveEvent } from "../db/events";
 import { listExams, saveExam } from "../db/exams";
@@ -248,4 +248,65 @@ test("a key never follows an edited address to another server", async () => {
   await waitFor(async () => expect(await getSettings(db)).toMatchObject({ ai_base_url: "https://one.example/v1beta", ai_api_key: "sk-test" }));
   await user.clear(address);
   await waitFor(async () => expect(await getSettings(db)).toMatchObject({ ai_base_url: "", ai_api_key: "", ai_model: "" }));
+});
+
+test("the prompt can be copied, and any AI's answer adds new courses with their items", async () => {
+  await saveCourse(db, bio101);
+  start();
+  await nav("Add");
+  await click("Any AI app");
+  await click("Copy prompt");
+  expect(await screen.findByRole("button", { name: "Copied" })).toBeVisible();
+  expect(await navigator.clipboard.readText()).toContain('"assignments"');
+
+  await user.click(screen.getByLabelText("The AI's answer"));
+  await user.paste(
+    JSON.stringify({
+      courses: [{ name: "Biology", code: "BIO 101" }, { name: "World History", code: "HIST 210", term: "Fall" }],
+      assignments: [{ title: "Essay", course: "HIST 210", due_date: "2026-01-20" }, { title: "Lab", course: "BIO 101", due_date: "2026-01-21" }],
+    }),
+  );
+  await click("Read answer");
+  // BIO 101 is already here, so only the new course is offered.
+  expect(await screen.findByDisplayValue("World History")).toBeVisible();
+  expect(screen.queryByDisplayValue("Biology")).toBeNull();
+  await click("Add these 3");
+  expect(await screen.findByText("Added 3 new items.")).toBeVisible();
+  const courses = await listCourses(db);
+  expect(courses.map((c) => c.code)).toEqual(["BIO 101", "HIST 210"]);
+  expect(await listAssignments(db)).toMatchObject([
+    { title: "Essay", courseId: courses[1].id },
+    { title: "Lab", courseId: courses[0].id },
+  ]);
+  expect(http).not.toHaveBeenCalled();
+});
+
+test("leaving out a new course keeps its items without a course", async () => {
+  start();
+  await nav("Settings");
+  await user.click(await screen.findByLabelText("The AI's answer"));
+  await user.paste(JSON.stringify({ courses: [{ name: "World History", code: "HIST 210" }], exams: [{ title: "Final", course: "HIST 210", date: "2026-03-16" }] }));
+  await click("Read answer");
+  await user.click(await screen.findByRole("checkbox", { name: "Include World History" }));
+  await click("Add this 1");
+  await waitFor(async () => expect(await listExams(db)).toMatchObject([{ name: "Final", courseId: null }]));
+  expect(await listCourses(db)).toEqual([]);
+});
+
+test("a course that was saved stays linked when a later item needs fixing", async () => {
+  start();
+  await nav("Add");
+  await click("Any AI app");
+  await user.click(screen.getByLabelText("The AI's answer"));
+  await user.paste(JSON.stringify({ courses: [{ name: "World History", code: "HIST 210" }], events: [{ title: "Lecture", course: "HIST 210", start_time: "10:00", end_time: "11:00", start_date: "2026-01-05", end_date: "2026-03-13" }] }));
+  await click("Read answer");
+  await click("Add these 2");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Choose at least one day");
+  await click("Monday");
+  await click("Add this 1");
+  const [course] = await waitFor(async () => {
+    expect(await listEvents(db)).toHaveLength(1);
+    return listCourses(db);
+  });
+  expect(await listEvents(db)).toMatchObject([{ title: "Lecture", courseId: course.id }]);
 });

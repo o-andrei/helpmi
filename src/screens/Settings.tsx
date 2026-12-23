@@ -3,6 +3,7 @@ import { useQuery, useStore } from "../app/store";
 import { useSync } from "../app/sync";
 import { useTask } from "../app/useTask";
 import { listModels, PROVIDERS } from "../ai/client";
+import { AnyAi } from "../components/AnyAi";
 import { FileInput } from "../components/FilePicker";
 import { Button, Card, Dialog, ErrorText, Field, fieldClass, PageHeader, Segmented } from "../components/ui";
 import { getSettings, saveSettings, type SettingKey } from "../db/settings";
@@ -256,6 +257,7 @@ export function Settings() {
         <CanvasSync saved={saved} />
         <Appearance key={`${imports}-${imports ? saved.name : ""}`} saved={saved} />
         <AiInsert saved={saved} />
+        <AnyAi />
         <DataCard onImported={() => setImports((n) => n + 1)} />
       </div>
     </>
