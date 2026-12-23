@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { copyText } from "../clipboard";
@@ -6,7 +6,8 @@ import { listAssignments, saveAssignment } from "../db/assignments";
 import { listCourses, saveCourse } from "../db/courses";
 import type { Db } from "../db/db";
 import { listEvents, saveEvent, setSkippedDates } from "../db/events";
-import { listExams, saveExam } from "../db/exams";
+import { listExams, saveExam, updateStudySet } from "../db/exams";
+import { listReviews } from "../db/reviews";
 import { listSessions, logSession } from "../db/sessions";
 import { getSettings, setSetting } from "../db/settings";
 import { openTestDb } from "../db/testDb";
@@ -14,6 +15,7 @@ import { openBrowser } from "../ai/browserSignIn";
 import * as chatGpt from "../ai/chatGpt";
 import { http } from "../http";
 import { saveTextFile } from "../files/saveFile";
+import { readWritten } from "../study/write";
 import { App } from "./App";
 
 vi.mock("../clipboard", () => ({ copyText: vi.fn(async () => {}) }));
@@ -32,7 +34,10 @@ beforeEach(async () => {
   vi.mocked(http).mockReset();
   db = await openTestDb();
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  localStorage.clear();
+});
 
 const nav = (name: string) => user.click(within(screen.getByRole("navigation")).getByRole("button", { name }));
 const click = async (name: string | RegExp) => user.click(await screen.findByRole("button", { name }));
@@ -159,54 +164,182 @@ test("logging study updates the streak", async () => {
   expect(await listSessions(db)).toHaveLength(2);
 });
 
-test("an exam goes from pasted notes to a working study set", async () => {
+const newSet = async (name: string) => {
+  await nav("Study");
+  await click("New study set");
+  await user.type(screen.getByLabelText("Name"), name);
+  await click("Create");
+};
+const LESSON = {
+  lessons: [
+    {
+      title: "Growth",
+      variables: [{ id: "n", label: "Divisions", type: "slider", min: 0, max: 5, step: 1, value: 1 }],
+      formulas: [{ id: "cells", formula: "2 ^ n" }],
+      sections: [
+        {
+          title: "Doubling",
+          blocks: [
+            { type: "controls", variables: ["n"] },
+            { type: "text", text: "There are {{cells}} cells." },
+            { type: "plot", x: { label: "Divisions", min: 0, max: 5 }, y: { label: "Cells" }, curves: [{ label: "Cells", y: "2 ^ x" }], points: [{ label: "Now", x: "n", y: "cells" }] },
+            { type: "diagram", width: 200, height: 100, shapes: [{ kind: "circle", x: "20 + 30 * i", y: 50, r: 10, repeat: { id: "i", count: "cells" }, label: "Cell", info: "One of {{cells}}" }] },
+            { type: "challenge", prompt: "Make 8 cells", goal: "cells == 8", success: "Three divisions do it." },
+          ],
+        },
+      ],
+    },
+  ],
+};
+
+test("a connected AI turns pasted notes and files into practice", async () => {
   await setUpAi();
   aiSays({
-    flashcards: [{ front: "What is mitosis?", back: "How a cell divides" }],
-    notes: [{ heading: "Memory", points: ["Cells copy their DNA first"] }],
-    questions: [{ question: "Which is right?", choices: ["Wrong one", "Right one"], answer: 1, explanation: "Because." }],
-    concept_map: { nodes: [{ id: "a", label: "Nucleus", detail: "Grows up" }, { id: "b", label: "Membrane", detail: "Grows down" }], links: [{ from: "a", to: "b", label: "faces" }] },
-    walkthrough: { title: "Trace", steps: [{ id: "1", text: "First?", options: [{ label: "Allocate", feedback: "Yes", next: null }] }] },
+    questions: [{ type: "choice", prompt: "Which is right?", topic: "Cells", choices: ["Wrong one", "Right one"], answer: 1, explanation: "Because." }],
+    notes: [{ heading: "Cycle", points: ["Cells copy their DNA first"] }],
   });
   start();
-  await nav("Exams");
-  await click("New exam prep");
-  await user.type(screen.getByLabelText("Name"), "Midterm");
-  await click("Create");
+  await newSet("Midterm");
+  await click("Material");
   const lecture = await screen.findByRole("region", { name: "Lecture & lesson material" });
   await user.click(within(lecture).getByRole("button", { name: "Paste text" }));
-  await user.type(within(lecture).getByLabelText("Text to add"), "mitosis allocates");
+  await user.type(within(lecture).getByLabelText("Text to add"), "mitosis divides");
   await user.click(within(lecture).getByRole("button", { name: "Add text" }));
   await user.upload(within(lecture).getByLabelText("Add files"), new File(["meiosis halves"], "b.txt"));
   expect(await within(lecture).findByText("b.txt")).toBeVisible();
-  await click("Generate study set");
-
-  await user.click(await screen.findByRole("button", { name: /What is mitosis\?/ }));
-  expect(screen.getByText("How a cell divides")).toBeVisible();
+  await click("Make practice");
+  await click("Add 2 items");
   const sent = JSON.parse(vi.mocked(http).mock.calls[0][1]?.body as string).messages[1].content;
-  expect(sent).toContain("mitosis allocates");
+  expect(sent).toContain("mitosis divides");
   expect(sent).toContain("meiosis halves");
 
-  await click("Notes");
-  expect(screen.getByText("Cells copy their DNA first")).toBeVisible();
-  await click("Practice");
-  await click("Wrong one");
-  expect(screen.getByRole("status")).toHaveTextContent("Not quite");
-  expect(screen.getByRole("status")).toHaveTextContent("Because.");
-  await click("Concept map");
-  await click("Membrane");
-  expect(screen.getByText("Grows down")).toBeVisible();
-  await click("Walkthrough");
-  await click("Allocate");
-  expect(screen.getByText("Yes")).toBeVisible();
-  expect(screen.getByText(/finished/i)).toBeVisible();
+  await click("Start practice");
+  await click(/Wrong one/);
+  await click("Check");
+  expect(screen.getByText("Not quite")).toBeVisible();
+  expect(screen.getByText("Because.")).toBeVisible();
+  // A missed question comes back before the end, but only the first try counts.
+  await click("Next");
+  await click(/Right one/);
+  await click("Check");
+  await click("See results");
+  expect(await screen.findByText("0 of 1 right")).toBeVisible();
+  await click("Add 1 min to study log");
+  expect(await screen.findByRole("button", { name: "Added to your study log" })).toBeVisible();
+  expect(await listSessions(db)).toMatchObject([{ practiced: "Midterm: 0 of 1 right", minutes: 1 }]);
+  expect(await listReviews(db)).toMatchObject([{ right: 0, wrong: 1 }]);
+  await click("Done");
+  expect(await screen.findByText("0% right")).toBeVisible();
+});
+
+test("questions can be written without AI, edited, and taken as a timed test", async () => {
+  start();
+  await newSet("Quiz 1");
+  await click("Write questions");
+  await user.click(screen.getByRole("textbox", { name: "Write questions" }));
+  await user.paste("Powerhouse of the cell?\n= Mitochondria\n\nThe [[nucleus]] stores DNA\n\nNo answer here");
+  expect(screen.getByText(/2 ready, 1 not finished/)).toBeVisible();
+  await click("Continue");
+  await click("Add 2 items");
+  await click("Edit question: Powerhouse of the cell?");
+  await user.clear(screen.getByRole("textbox", { name: "Question" }));
+  await user.click(screen.getByRole("textbox", { name: "Question" }));
+  await user.paste("Powerhouse?\n= Mitochondria");
+  await click("Save");
+  expect(await screen.findByText("Powerhouse?")).toBeVisible();
+
+  await click("Start test");
+  for (let i = 0; i < 2; i++) {
+    const blank = screen.queryByLabelText("Blank 1");
+    if (blank) await user.type(blank, "Nucleus");
+    else await user.type(screen.getByLabelText("Your answer"), "ribosome");
+    if (i === 0) await click("Next");
+  }
+  expect(screen.queryByText("Not quite")).toBeNull();
+  await click("Hand in");
+  expect(await screen.findByText("1 of 2 right")).toBeVisible();
+  expect(http).not.toHaveBeenCalled();
+});
+
+test("a pasted lesson redraws as its controls change", async () => {
+  start();
+  await newSet("Growth unit");
+  await click("Copy lesson prompt");
+  await waitFor(() => expect(copyText).toHaveBeenCalledWith(expect.stringContaining("Growth unit")));
+  await user.click(screen.getByLabelText("The AI's answer"));
+  await user.paste("Here you go:\n```json\n" + JSON.stringify(LESSON) + "\n```");
+  await click("Read answer");
+  await click("Add 1 item");
+  await click("Open Growth");
+  expect(await screen.findByText("There are 2 cells.")).toBeVisible();
+  expect(document.querySelectorAll('[role="button"] circle')).toHaveLength(2);
+  fireEvent.change(screen.getByRole("slider", { name: "Divisions" }), { target: { value: "3" } });
+  expect(screen.getByText("There are 8 cells.")).toBeVisible();
+  expect(document.querySelectorAll('[role="button"] circle')).toHaveLength(8);
+  expect(screen.getByText("Three divisions do it.")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Cell" }));
+  expect(screen.getByText("One of 8")).toBeVisible();
+  await click("Reset values");
+  expect(screen.getByText("There are 2 cells.")).toBeVisible();
+});
+
+test("an answer that is not usable says so", async () => {
+  start();
+  await newSet("Empty");
+  await user.type(screen.getByLabelText("The AI's answer"), "Sorry, I cannot do that");
+  await click("Read answer");
+  expect(await screen.findByRole("alert")).toBeVisible();
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+test("a concept map is built by hand and then quizzes", async () => {
+  start();
+  await newSet("Map");
+  await click("Map");
+  for (const idea of ["Glucose", "Energy"]) {
+    await user.type(await screen.findByLabelText("New idea"), idea);
+    await click("Add idea");
+    await screen.findByRole("heading", { name: idea });
+  }
+  await user.selectOptions(screen.getByLabelText("Link to"), "Glucose");
+  await user.type(screen.getByLabelText("How they are linked"), "comes from");
+  await click("Add link");
+  expect(await screen.findByText("Energy comes from Glucose")).toBeVisible();
+  await click("Quiz me");
+  expect(screen.queryByText("Glucose")).toBeNull();
+  await click("I don’t know");
+  await click("I don’t know");
+  expect(screen.getByText("0 of 2 right")).toBeVisible();
+});
+
+test("the focus timer keeps running on other screens and ends in the study log", async () => {
+  start();
+  await click("Focus");
+  await nav("Courses");
+  vi.setSystemTime(new Date(2026, 0, 5, 9, 26));
+  expect(await screen.findByText("25 min done")).toBeVisible();
+  await click("Log it");
+  await user.type(screen.getByLabelText("What did you work on?"), "Chapter 3");
+  await click("Add to study log");
+  await waitFor(async () => expect(await listSessions(db)).toMatchObject([{ practiced: "Chapter 3", minutes: 25 }]));
+  expect(await screen.findByRole("button", { name: "Focus" })).toBeVisible();
+});
+
+test("Today lists what there is to practice", async () => {
+  const id = await saveExam(db, { name: "Midterm", courseId: null, examDate: "2026-01-10" });
+  await updateStudySet(db, id, () => readWritten("One?\n= 1\n\nTwo?\n= 2").set);
+  start();
+  expect(await screen.findByText("Exam in 5 days · 1 new")).toBeVisible();
+  await click("Practice Midterm");
+  expect(await screen.findByRole("heading", { level: 1, name: "Midterm" })).toBeVisible();
 });
 
 test("an unreadable file explains itself and the others still load", async () => {
   await saveExam(db, { name: "Final", courseId: null, examDate: null });
   start();
-  await nav("Exams");
+  await nav("Study");
   await click(/Final/);
+  await click("Material");
   const practice = await screen.findByRole("region", { name: "Practice exams" });
   await user.upload(within(practice).getByLabelText("Add files"), [new File(["junk"], "bad.docx"), new File(["ok"], "good.txt")]);
   expect(await screen.findByRole("alert")).toHaveTextContent("bad.docx could not be opened");

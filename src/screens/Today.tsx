@@ -3,9 +3,10 @@ import { useQuery } from "../app/store";
 import { useSync } from "../app/sync";
 import { AssignmentList } from "../components/AssignmentList";
 import { StudyLog, StudyWeek } from "../components/StudyLog";
-import { Button, Empty, ErrorText, PageHeader, Section } from "../components/ui";
+import { Button, Card, Dot, Empty, ErrorText, PageHeader, Section } from "../components/ui";
 import { listAssignments } from "../db/assignments";
 import { listCourses } from "../db/courses";
+import { type ExamPlan, listPlans } from "../db/reviews";
 import { getSettings } from "../db/settings";
 import { type Bucket, bucketFor } from "../domain/due";
 
@@ -20,13 +21,23 @@ function greeting(hour: number) {
   return hour < 18 ? "Good afternoon" : "Good evening";
 }
 
+const describe = ({ due, fresh, daysLeft }: ExamPlan) =>
+  [
+    daysLeft !== null && (daysLeft === 0 ? "Exam today" : daysLeft === 1 ? "Exam tomorrow" : `Exam in ${daysLeft} days`),
+    due.length > 0 && `${due.length} to review`,
+    fresh.length > 0 && `${fresh.length} new`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
 export function Today({ go }: { go: Go }) {
   const now = new Date();
   const courses = useQuery(listCourses);
   const assignments = useQuery(listAssignments);
+  const plans = useQuery((db) => listPlans(db, new Date()));
   const settings = useQuery(getSettings);
   const { error } = useSync();
-  if (!courses || !assignments || !settings) return null;
+  if (!courses || !assignments || !settings || !plans) return null;
 
   const open = assignments.filter((a) => a.status !== "done");
   const groups = GROUPS.map(([bucket, title]) => ({ title, items: open.filter((a) => bucketFor(a.dueAt, now) === bucket) }));
@@ -57,6 +68,26 @@ export function Today({ go }: { go: Go }) {
               <p className="mb-4">Nothing due through Monday morning.</p>
               <Button onClick={() => go({ screen: "add" })}>Add an assignment</Button>
             </Empty>
+          </Section>
+        )}
+        {plans.length > 0 && (
+          <Section title="Study today">
+            <Card>
+              <ul className="divide-y divide-line">
+                {plans.map((plan) => (
+                  <li key={plan.exam.id} className="flex items-center gap-3 px-5 py-3">
+                    <Dot color={courses.find((c) => c.id === plan.exam.courseId)?.color} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[15px] leading-6 font-medium">{plan.exam.name}</span>
+                      <span className="block text-[13px] text-muted">{describe(plan)}</span>
+                    </span>
+                    <Button small aria-label={`Practice ${plan.exam.name}`} onClick={() => go({ screen: "exam", examId: plan.exam.id })}>
+                      Practice
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </Card>
           </Section>
         )}
         </div>

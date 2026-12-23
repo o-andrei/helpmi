@@ -31,7 +31,7 @@ test("starts on Today", async () => {
 test.each([
   ["Calendar", "January 2026"],
   ["Courses", "Courses"],
-  ["Exams", "Exam prep"],
+  ["Study", "Study"],
   ["Add", "Add"],
   ["Settings", "Settings"],
 ])("navigates to %s", async (item, heading) => {

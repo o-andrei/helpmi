@@ -2,6 +2,7 @@ import logo from "../assets/logo.svg";
 import { listSessions } from "../db/sessions";
 import { toLocalDate } from "../domain/due";
 import { currentStreak } from "../domain/streak";
+import { FocusTimer } from "./FocusTimer";
 import { NavIcon } from "./NavIcon";
 import { type Go, NAV_ITEMS, type NavScreen } from "./routes";
 import { useQuery } from "./store";
@@ -15,7 +16,7 @@ function Streak() {
     toLocalDate(new Date()),
   );
   return (
-    <div className="mt-auto border-t border-line px-3 pt-4 pb-6">
+    <div className="border-t border-line px-3 pt-4 pb-6">
       <p className="text-[13px] font-medium text-muted">{streak} day streak</p>
       <div aria-hidden="true" className="mt-2.5 flex gap-1.5">
         {Array.from({ length: 7 }, (_, i) => (
@@ -45,7 +46,10 @@ export function Sidebar({ current, go }: Props) {
           {item.label}
         </button>
       ))}
-      <Streak />
+      <div className="mt-auto">
+        <FocusTimer />
+        <Streak />
+      </div>
     </nav>
   );
 }

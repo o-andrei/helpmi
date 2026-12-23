@@ -43,13 +43,14 @@ const BUTTONS = {
 
 export function Button({
   kind = "secondary",
+  small,
   className = "",
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { kind?: keyof typeof BUTTONS }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { kind?: keyof typeof BUTTONS; small?: boolean }) {
   return (
     <button
       type="button"
-      className={`rounded-md border px-4 py-2 text-[15px] leading-5 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 ${BUTTONS[kind]} ${className}`}
+      className={`rounded-md border ${small ? "px-3 py-1 text-sm" : "px-4 py-2 text-[15px]"} leading-5 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 ${BUTTONS[kind]} ${className}`}
       {...props}
     />
   );
@@ -136,7 +137,7 @@ export function Empty({ children }: { children: ReactNode }) {
   return <Card className="px-5 py-8 text-center text-[15px] text-muted">{children}</Card>;
 }
 
-export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Dialog({ title, onClose, wide, children }: { title: string; onClose: () => void; wide?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
   useEffect(() => ref.current?.showModal(), []);
@@ -149,7 +150,7 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
         e.preventDefault();
         onClose();
       }}
-      className="m-auto max-h-[85vh] w-[520px] overflow-y-auto rounded-lg border border-line bg-surface p-6 text-ink backdrop:bg-black/40"
+      className={`m-auto max-h-[85vh] ${wide ? "w-[760px]" : "w-[520px]"} overflow-y-auto rounded-lg border border-line bg-surface p-6 text-ink backdrop:bg-black/40`}
     >
       <h2 id={id} className="mb-4 text-lg font-semibold">
         {title}

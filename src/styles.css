@@ -16,6 +16,9 @@
   --color-drop-line: light-dark(#a9b3d1, #5a6791);
   --color-today: light-dark(#f3f5fa, #202536);
   --color-danger: light-dark(#dc2626, #f87171);
+  --color-danger-soft: light-dark(#fdf1f1, #3a2426);
+  --color-good: light-dark(#15803d, #4ade80);
+  --color-good-soft: light-dark(#eef8f1, #1f3328);
 }
 
 /* The dark palette is not from the designs, which only cover light. */

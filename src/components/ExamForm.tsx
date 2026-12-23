@@ -29,16 +29,16 @@ export function ExamForm({ exam, onSaved, onClose, onDeleted }: Props) {
     });
 
   return (
-    <Dialog title={exam ? "Edit exam" : "New exam prep"} onClose={onClose}>
+    <Dialog title={exam ? "Edit study set" : "New study set"} onClose={onClose}>
       <form onSubmit={submit} className="flex flex-col gap-4">
         <Field label="Name">
-          <input className={fieldClass} placeholder="Midterm" value={form.name} onChange={(e) => set({ name: e.target.value })} />
+          <input className={fieldClass} placeholder="Midterm, or a chapter" value={form.name} onChange={(e) => set({ name: e.target.value })} />
         </Field>
         <div className="flex gap-4">
           <Field label="Course">
             <CourseSelect value={form.courseId} onChange={(courseId) => set({ courseId })} />
           </Field>
-          <Field label="Date (optional)">
+          <Field label="Exam date (optional)">
             <input className={fieldClass} type="date" value={form.examDate ?? ""} onChange={(e) => set({ examDate: e.target.value || null })} />
           </Field>
         </div>
@@ -46,7 +46,7 @@ export function ExamForm({ exam, onSaved, onClose, onDeleted }: Props) {
         <div className="mt-2 flex justify-end gap-3">
           {exam && (
             <Button kind="danger" className="mr-auto" disabled={busy} onClick={() => remove(exam.id)}>
-              Delete exam
+              Delete study set
             </Button>
           )}
           <Button onClick={onClose}>Cancel</Button>
