@@ -2,7 +2,7 @@
 
 A desktop study app for Mac and Windows. Everything is stored on your computer, with no account.
 
-- **Today and Calendar:** what is due this week (through Monday morning), classes and exams.
+- **Today and Calendar:** what is due this week (through Monday morning), classes and exams. The week view shows only the hours you use. Click a day or time to add something, use Select to delete or finish several things at once, and tick **Only this day** to change or remove one day of a repeating event.
 - **Canvas sync:** paste your calendar feed link in Settings. In Canvas it is under Calendar > Calendar Feed. Helpmi syncs when it opens, or with Cmd/Ctrl+S.
 - **Add:** type a sentence such as "BIO 101 lecture MWF 10:15-11:05, Sep 3 to Dec 10", or upload a syllabus. You check everything before it is saved. Cmd/Ctrl+N opens it.
 - **Exams:** add lecture material and practice exams (PDF, PPTX, DOCX, TXT or images) and get flashcards, notes, practice questions, a concept map and a walkthrough.
@@ -25,7 +25,7 @@ These are optional. Choose one in Settings:
 - **Your own API key:** Google Gemini, OpenAI, Mistral, Groq, DeepSeek, xAI or another OpenAI-compatible service.
 - **On your computer:** Ollama or LM Studio.
 
-Or connect nothing: **Add > Any AI app** has a prompt to copy into any AI app with a photo or file of your class info. Paste its answer back and Helpmi reads the courses, weekly events, assignments and exams from it.
+Or connect nothing: **Add > Any AI app** has a prompt to copy into any AI app with a photo or file of your class info. Paste its answer back and Helpmi reads the courses, weekly events, assignments and exams from it. Courses are matched in any upper or lower case, and new ones are created for you.
 
 The text you ask the AI to read is sent to that provider. Images and scans are turned into text on your computer first.
 

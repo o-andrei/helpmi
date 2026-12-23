@@ -88,3 +88,11 @@ test.each([
   await expect(importData(mac, file, "replace")).rejects.toThrow(message);
   expect(await dump(mac)).toEqual(before);
 });
+test("a file from before terms were removed still imports", async () => {
+  const [mac, pc] = [await openTestDb(), await openTestDb()];
+  await saveCourse(mac, { name: "Biology", code: "BIO 101", color: "#000" });
+  const file = (await exportData(mac)).replace('"code"', '"term": "Fall", "code"');
+  expect(file).toContain("Fall");
+  await importData(pc, file, "merge");
+  expect(await listCourses(pc)).toMatchObject([{ name: "Biology", code: "BIO 101" }]);
+});

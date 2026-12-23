@@ -6,9 +6,16 @@ import { listCourses } from "../db/courses";
 import { splitDueAt, toDueAt } from "../domain/due";
 import { Button, Dialog, ErrorText, Field, fieldClass } from "./ui";
 
-type Props = { assignment?: Assignment; onSaved: (saved: Assignment) => void; onCancel?: () => void; onDeleted?: () => void };
+type Props = {
+  assignment?: Assignment;
+  /** The due date to start a new assignment with. */
+  date?: string;
+  onSaved: (saved: Assignment) => void;
+  onCancel?: () => void;
+  onDeleted?: () => void;
+};
 
-export function AssignmentForm({ assignment, onSaved, onCancel, onDeleted }: Props) {
+export function AssignmentForm({ assignment, date, onSaved, onCancel, onDeleted }: Props) {
   const { db, changed } = useStore();
   const courses = useQuery(listCourses) ?? [];
   const [form, setForm] = useState({
@@ -16,7 +23,7 @@ export function AssignmentForm({ assignment, onSaved, onCancel, onDeleted }: Pro
     description: assignment?.description ?? "",
     courseId: assignment?.courseId ?? "",
     weight: assignment?.weight?.toString() ?? "",
-    ...splitDueAt(assignment?.dueAt ?? null),
+    ...splitDueAt(assignment?.dueAt ?? date ?? null),
   });
   const [error, setError] = useState("");
   const set = (patch: Partial<typeof form>) => setForm({ ...form, ...patch });

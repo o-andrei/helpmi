@@ -443,3 +443,96 @@ test("editing the whole series keeps its skipped days", async () => {
   await click("Save");
   await waitFor(async () => expect(await listEvents(db)).toMatchObject([{ title: "Lecture B", skippedDates: ["2026-01-07"] }]));
 });
+
+const calendar = async () => {
+  start();
+  await nav("Calendar");
+  await day("Wednesday, January 7");
+};
+const inDay = async (name: string, button: string | RegExp) => within(await day(name)).getByRole("button", { name: button });
+
+test("several items can be chosen and deleted, taking only the chosen days from a series", async () => {
+  await saveEvent(db, lecture);
+  await saveAssignment(db, { courseId: null, title: "HW 3", description: "", dueAt: "2026-01-07", weight: null });
+  await saveAssignment(db, { courseId: null, title: "HW 4", description: "", dueAt: "2026-01-08", weight: null });
+  await saveExam(db, { name: "Quiz", courseId: null, examDate: "2026-01-09" });
+  await calendar();
+  await click("Select");
+  // A whole day at once, then one more item.
+  await user.click(await inDay("Wednesday, January 7", "Select Wednesday, January 7"));
+  await user.click(await inDay("Friday, January 9", /Quiz/));
+  expect(screen.getByText("3 selected")).toBeVisible();
+  await user.click(await inDay("Wednesday, January 7", /HW 3/));
+  expect(screen.getByText("2 selected")).toBeVisible();
+  await user.click(await inDay("Wednesday, January 7", /HW 3/));
+  await click("Delete");
+  expect(await listExams(db)).toHaveLength(1);
+  await click("Delete 3 items");
+  await waitFor(async () => expect(await listExams(db)).toEqual([]));
+  expect((await listAssignments(db)).map((a) => a.title)).toEqual(["HW 4"]);
+  expect(await listEvents(db)).toMatchObject([{ skippedDates: ["2026-01-07"] }]);
+  expect(await screen.findByRole("button", { name: "Select" })).toBeVisible();
+});
+
+test("a whole series can be deleted from one chosen day", async () => {
+  await saveEvent(db, lecture);
+  await calendar();
+  await click("Select");
+  await user.click(await inDay("Wednesday, January 7", /Lecture/));
+  await click("Delete");
+  await user.click(screen.getByRole("checkbox", { name: /every other day/ }));
+  await click("Delete 1 item");
+  await waitFor(async () => expect(await listEvents(db)).toEqual([]));
+});
+
+test("chosen assignments can be marked done", async () => {
+  await saveAssignment(db, { courseId: null, title: "HW 3", description: "", dueAt: "2026-01-07", weight: null });
+  await calendar();
+  await click("Select");
+  await user.click(await inDay("Wednesday, January 7", /HW 3/));
+  await click("Mark done");
+  await waitFor(async () => expect(await listAssignments(db)).toMatchObject([{ status: "done" }]));
+});
+
+test("things can be added on a day from the calendar", async () => {
+  await calendar();
+  await click("Add on Wednesday, January 7");
+  expect(screen.getByLabelText("Due date")).toHaveValue("2026-01-07");
+  await user.type(screen.getByLabelText("Title"), "Essay");
+  await click("Add assignment");
+  await waitFor(async () => expect(await listAssignments(db)).toMatchObject([{ title: "Essay", dueAt: "2026-01-07" }]));
+
+  await click("Add on Thursday, January 8");
+  await click("Event");
+  await user.type(screen.getByLabelText("Title"), "Study group");
+  await user.type(screen.getByLabelText("Starts at"), "15:00");
+  await user.type(screen.getByLabelText("Ends at"), "16:00");
+  await click("Add event");
+  await waitFor(async () => expect(await listEvents(db)).toMatchObject([{ title: "Study group", startDate: "2026-01-08", endDate: "2026-01-08" }]));
+});
+
+test("courses can be hidden and shown again", async () => {
+  const { id } = await saveCourse(db, bio101);
+  await saveEvent(db, { ...lecture, courseId: id });
+  await saveAssignment(db, { courseId: null, title: "HW 3", description: "", dueAt: "2026-01-07", weight: null });
+  await calendar();
+  await click("BIO 101");
+  await waitFor(() => expect(screen.queryByRole("button", { name: /Lecture/ })).toBeNull());
+  expect(screen.getByRole("button", { name: /HW 3/ })).toBeVisible();
+  await click("BIO 101");
+  expect(await screen.findAllByRole("button", { name: /Lecture/ })).toHaveLength(6);
+});
+
+test("the week shows only the hours in use, with boxes as tall as they are long", async () => {
+  await saveEvent(db, { ...lecture, startTime: "10:30", endTime: "11:00" });
+  await saveEvent(db, { ...lecture, title: "Lab", startTime: "11:00", endTime: "12:00" });
+  await calendar();
+  await click("Week");
+  expect(await screen.findByRole("heading", { level: 1, name: "January 4 – 10, 2026" })).toBeVisible();
+  expect(screen.getByText("10am")).toBeVisible();
+  expect(screen.getByText("11am")).toBeVisible();
+  expect(screen.queryByText("9am")).toBeNull();
+  expect(screen.queryByText("12pm")).toBeNull();
+  const height = async (name: RegExp) => Number.parseFloat((await inDay("Monday, January 5", name)).style.height);
+  expect(await height(/Lab/)).toBeCloseTo((await height(/Lecture/)) * 2 + 2);
+});
