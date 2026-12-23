@@ -43,3 +43,7 @@ Built with Tauri 2, React, TypeScript, Tailwind and SQLite. Needs Node 22+ and [
 To release, set the version in `src-tauri/tauri.conf.json`, then push a matching tag such as `v0.1.0`. GitHub Actions builds the installers into a draft release.
 
 Database changes go in a new file in `src-tauri/migrations`, listed in `src-tauri/src/lib.rs`. Never edit a migration that has shipped.
+
+## License
+
+[MIT](LICENSE)
