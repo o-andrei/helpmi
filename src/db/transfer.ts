@@ -6,7 +6,7 @@ const VERSION = 1;
 
 /** Parents before the tables that refer to them. */
 const TABLES = {
-  courses: ["name", "code", "color", "term"],
+  courses: ["name", "code", "color"],
   assignments: ["course_id", "title", "description", "due_at", "weight", "status", "source", "external_id"],
   study_sessions: ["date", "course_id", "minutes", "note", "practiced"],
   exams: ["course_id", "name", "exam_date"],

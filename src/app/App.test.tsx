@@ -10,7 +10,7 @@ import { App } from "./App";
 let db: Db;
 const user = userEvent.setup();
 const blank = { courseId: null, description: "", dueAt: null, weight: null };
-const bio101 = { name: "Intro Biology", code: "BIO 101", color: "#3b82f6", term: "Term 1" };
+const bio101 = { name: "Intro Biology", code: "BIO 101", color: "#3b82f6" };
 
 beforeEach(async () => {
   // Monday, January 5 2026, 9am in Los Angeles.

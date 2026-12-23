@@ -30,3 +30,7 @@ test("allows many rows without an external id", async () => {
   await db.execute(insert("source", "'manual'"));
   expect(await db.select("SELECT id FROM assignments")).toHaveLength(2);
 });
+test("terms are gone", async () => {
+  const columns = await (await openTestDb()).select<{ name: string }>("SELECT name FROM pragma_table_info('courses')");
+  expect(columns.map((c) => c.name)).not.toContain("term");
+});

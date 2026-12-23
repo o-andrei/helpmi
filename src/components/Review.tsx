@@ -58,7 +58,7 @@ export function Review({ items, courses, onAdded }: Props) {
         for (const row of [...chosen].sort((a, b) => Number(b.type === "course") - Number(a.type === "course"))) {
           if (row.type === "course") {
             const color = COLORS[(courses.length + added) % COLORS.length][0];
-            const course = await saveCourse(db, { name: row.title, code: row.course, term: row.term, color });
+            const course = await saveCourse(db, { name: row.title, code: row.course, color });
             savedIds.set(row.id, course.id);
             setRows((all) => all.map((r) => (r.courseId === row.id ? { ...r, courseId: course.id } : r)));
           } else {
@@ -91,14 +91,9 @@ export function Review({ items, courses, onAdded }: Props) {
                 </div>
                 <div className="flex gap-3">
                   {row.type === "course" ? (
-                    <>
-                      <Field label="Code">
-                        <input className={fieldClass} value={row.course} onChange={(e) => set(row.id, { course: e.target.value })} />
-                      </Field>
-                      <Field label="Term">
-                        <input className={fieldClass} value={row.term} onChange={(e) => set(row.id, { term: e.target.value })} />
-                      </Field>
-                    </>
+                    <Field label="Code">
+                      <input className={fieldClass} value={row.course} onChange={(e) => set(row.id, { course: e.target.value })} />
+                    </Field>
                   ) : (
                     <Field label="Course">
                       <CourseSelect value={row.courseId} extra={newCourses(rows)} onChange={(courseId) => set(row.id, { courseId })} />

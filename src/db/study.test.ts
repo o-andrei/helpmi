@@ -46,7 +46,7 @@ test("materials and the study set belong to their exam", async () => {
   expect(await listExams(db)).toEqual([]);
 });
 test("a recurring event round-trips as one row", async () => {
-  const course = await saveCourse(db, { name: "S", code: "BIO 101", color: "#000", term: "" });
+  const course = await saveCourse(db, { name: "S", code: "BIO 101", color: "#000" });
   const id = await saveEvent(db, { ...event, courseId: course.id });
   expect(await listEvents(db)).toEqual([{ ...event, courseId: course.id, id }]);
   await saveEvent(db, { ...event, days: [2] }, id);

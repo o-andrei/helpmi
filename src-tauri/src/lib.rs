@@ -8,6 +8,7 @@ pub fn run() {
     let migrations = [
         (1, "init", include_str!("../migrations/0001_init.sql")),
         (2, "study", include_str!("../migrations/0002_study.sql")),
+        (3, "drop terms", include_str!("../migrations/0003_drop_terms.sql")),
     ]
     .into_iter()
     .map(|(version, description, sql)| Migration {

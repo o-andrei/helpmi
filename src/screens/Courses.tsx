@@ -21,11 +21,10 @@ export function Courses({ go }: { go: Go }) {
   const courses = useQuery(listCourses);
   const assignments = useQuery(listAssignments);
   if (!courses || !assignments) return null;
-  const terms = [...new Set(courses.map((c) => c.term).filter(Boolean))];
 
   return (
     <>
-      <PageHeader title="Courses" subtitle={terms.join(", ")}>
+      <PageHeader title="Courses">
         <Button kind="primary" onClick={() => setAdding(true)}>
           New course
         </Button>
@@ -55,7 +54,7 @@ export function Courses({ go }: { go: Go }) {
           );
         })}
       </div>
-      {adding && <CourseForm term={terms[0]} onClose={() => setAdding(false)} />}
+      {adding && <CourseForm onClose={() => setAdding(false)} />}
     </>
   );
 }

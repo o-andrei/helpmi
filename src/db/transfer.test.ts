@@ -20,7 +20,7 @@ let mac: Db;
 let pc: Db;
 beforeEach(async () => {
   [mac, pc] = [await openTestDb(), await openTestDb()];
-  const { id: courseId } = await saveCourse(mac, { name: "Biology", code: "BIO 101", color: "#000", term: "W" });
+  const { id: courseId } = await saveCourse(mac, { name: "Biology", code: "BIO 101", color: "#000" });
   await saveAssignment(mac, { ...plain, courseId, title: "It's “quoted”" });
   await applyDrafts(mac, "canvas", [draft]);
   await logSession(mac, { date: "2026-01-05", courseId, minutes: 5, learned: "x", practiced: "y" });
@@ -73,7 +73,7 @@ test("deletions travel too", async () => {
 test("replacing leaves exactly what is in the file", async () => {
   await applyDrafts(pc, "canvas", [draft]);
   await saveAssignment(pc, { ...plain, title: "Only here" });
-  await saveExam(pc, { name: "Only here", courseId: (await saveCourse(pc, { name: "Old", code: "", color: "#1", term: "" })).id, examDate: null });
+  await saveExam(pc, { name: "Only here", courseId: (await saveCourse(pc, { name: "Old", code: "", color: "#1" })).id, examDate: null });
   await importData(pc, await exportData(mac), "replace");
   expect((await listAssignments(pc)).map((a) => a.title).sort()).toEqual(["HW", "It's “quoted”"]);
   expect(await listCourses(pc)).toHaveLength(1);

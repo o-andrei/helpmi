@@ -12,7 +12,7 @@ import { applyDrafts } from "./sync";
 const draft: AssignmentDraft = { externalId: "event-assignment-1", title: "HW 3", description: "", dueAt: "2026-01-06", courseHint: "BIO 101 A", weight: null };
 const URL_ = "https://canvas.example.edu/feeds/calendars/user_SECRET.ics";
 const ICS = "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:event-assignment-1\nDTSTART;VALUE=DATE:20260106\nSUMMARY:HW 3 [BIO 101]\nEND:VEVENT\nEND:VCALENDAR";
-const bio = { name: "Biology", code: "BIO 101", color: "#000", term: "" };
+const bio = { name: "Biology", code: "BIO 101", color: "#000" };
 
 let db: Db;
 beforeEach(async () => {

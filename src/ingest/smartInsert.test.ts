@@ -27,13 +27,13 @@ test("an unreadable answer is an error", () => expect(() => parseSmartItems("sor
 test("reads a filled-in template, with courses first and text around it", () => {
   const raw = `Here you go!
 \`\`\`json
-{"courses": [{"name": "Intro Biology", "code": "BIO 101", "term": "Fall 2026"}, {"name": ""}],
+{"courses": [{"name": "Intro Biology", "code": "BIO 101"}, {"name": ""}],
  "events": [{"title": "Lecture", "course": "BIO 101", "days": ["Mon"], "start_time": "10:15", "end_time": "11:05", "start_date": "2026-09-03", "end_date": null}],
  "assignments": [{"title": "Lab report", "course": "BIO 101", "due_date": "2026-09-20", "due_time": null, "weight": 5}],
  "exams": [{"title": "Midterm", "course": "BIO 101", "date": "2026-10-14"}]}
 \`\`\``;
   expect(parseTemplate(raw)).toEqual([
-    { type: "course", title: "Intro Biology", course: "BIO 101", term: "Fall 2026" },
+    { type: "course", title: "Intro Biology", course: "BIO 101" },
     { type: "event", title: "Lecture", course: "BIO 101", days: [1], startTime: "10:15", endTime: "11:05", startDate: "2026-09-03", endDate: "" },
     { type: "assignment", title: "Lab report", course: "BIO 101", date: "2026-09-20", time: "", weight: 5 },
     { type: "exam", title: "Midterm", course: "BIO 101", date: "2026-10-14" },

@@ -14,11 +14,11 @@ export const COLORS = [
   ["#14b8a6", "Teal"],
 ] as const;
 
-type Props = { course?: Course; term?: string; onClose: () => void; onDeleted?: () => void };
+type Props = { course?: Course; onClose: () => void; onDeleted?: () => void };
 
-export function CourseForm({ course, term = "", onClose, onDeleted }: Props) {
+export function CourseForm({ course, onClose, onDeleted }: Props) {
   const { db, changed } = useStore();
-  const [form, setForm] = useState(course ?? { name: "", code: "", color: COLORS[0][0] as string, term });
+  const [form, setForm] = useState(course ?? { name: "", code: "", color: COLORS[0][0] as string });
   const [error, setError] = useState("");
   const set = (patch: Partial<typeof form>) => setForm({ ...form, ...patch });
 
@@ -45,14 +45,9 @@ export function CourseForm({ course, term = "", onClose, onDeleted }: Props) {
         <Field label="Name">
           <input className={fieldClass} value={form.name} onChange={(e) => set({ name: e.target.value })} />
         </Field>
-        <div className="flex gap-4">
-          <Field label="Code">
-            <input className={fieldClass} placeholder="BIO 101" value={form.code} onChange={(e) => set({ code: e.target.value })} />
-          </Field>
-          <Field label="Term">
-            <input className={fieldClass} placeholder="Term 1" value={form.term} onChange={(e) => set({ term: e.target.value })} />
-          </Field>
-        </div>
+        <Field label="Code">
+          <input className={fieldClass} placeholder="BIO 101" value={form.code} onChange={(e) => set({ code: e.target.value })} />
+        </Field>
         <fieldset className="flex gap-2.5">
           <legend className="mb-1.5 text-sm font-medium text-muted">Color</legend>
           {COLORS.map(([color, name]) => (

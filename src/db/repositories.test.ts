@@ -5,7 +5,7 @@ import { deleteCourse, listCourses, saveCourse } from "./courses";
 import type { Db } from "./db";
 import { openTestDb } from "./testDb";
 
-const course = { name: "Intro Biology", code: "BIO 101", color: "#3b82f6", term: "Term 1" };
+const course = { name: "Intro Biology", code: "BIO 101", color: "#3b82f6" };
 const homework = { courseId: null, title: "HW 3", description: "Lists", dueAt: "2026-01-07T07:59:00Z", weight: 15 };
 
 let db: Db;

@@ -25,7 +25,7 @@ let db: Db;
 const user = userEvent.setup();
 const FEED = "https://canvas.example.edu/feeds/calendars/user_1.ics";
 const ICS = "BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:event-assignment-1\nDTSTART;VALUE=DATE:20260106\nSUMMARY:HW 3 [BIO 101]\nEND:VEVENT\nEND:VCALENDAR";
-const bio101 = { name: "Biology", code: "BIO 101", color: "#3b82f6", term: "" };
+const bio101 = { name: "Biology", code: "BIO 101", color: "#3b82f6" };
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 0, 5, 9) });
@@ -267,7 +267,7 @@ test("the prompt can be copied, and any AI's answer adds new courses with their 
   await user.click(screen.getByLabelText("The AI's answer"));
   await user.paste(
     JSON.stringify({
-      courses: [{ name: "Biology", code: "BIO 101" }, { name: "World History", code: "HIST 210", term: "Fall" }],
+      courses: [{ name: "Biology", code: "BIO 101" }, { name: "World History", code: "HIST 210" }],
       assignments: [{ title: "Essay", course: "HIST 210", due_date: "2026-01-20" }, { title: "Lab", course: "BIO 101", due_date: "2026-01-21" }],
     }),
   );
