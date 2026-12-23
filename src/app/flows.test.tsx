@@ -171,6 +171,8 @@ const newSet = async (name: string) => {
   await click("New study set");
   await user.type(screen.getByLabelText("Name"), name);
   await click("Create");
+  // The new set's screen is empty until it has loaded.
+  await screen.findByLabelText("The AI's answer");
 };
 const LESSON = {
   lessons: [
