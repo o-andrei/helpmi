@@ -1,3 +1,4 @@
+import { type CourseName, matchCourse } from "../domain/courseMatch";
 import { asDate, asText, asTime, asWeight, extractJson, isObject } from "./aiJson";
 
 interface Named {
@@ -56,6 +57,30 @@ export function parseSmartItems(raw: string): SmartItem[] {
   return list.filter(isObject).flatMap(readItem);
 }
 
+/** "HIST 210: World History" as a code and a name. Without a code, all of it is the name. */
+function splitCourse(hint: string): CourseName {
+  const [, code = "", name = ""] = /^([a-z&]{2,}[ -]?\d{2,}[a-z]?)\b[\s:,-]*(.*)$/i.exec(hint) ?? [];
+  return { code: code.toUpperCase(), name: name || code.toUpperCase() || hint };
+}
+
+/** Puts a new course before the items for each course they mention that is not there yet. */
+export function withNewCourses(items: SmartItem[], courses: CourseName[]): SmartItem[] {
+  const known = [...courses];
+  const added: SmartItem[] = [];
+  const add = (course: CourseName) => {
+    // Two courses can share a name, so the name only decides when one of them has no code.
+    const sameName = matchCourse(known.filter((other) => !other.code || !course.code), course.name);
+    if (sameName || matchCourse(known, course.code || null)) return;
+    known.push(course);
+    added.push({ type: "course", title: course.name, course: course.code });
+  };
+  // Courses the AI described come first, because they have full names.
+  for (const item of items) if (item.type === "course") add({ name: item.title, code: item.course });
+  const others = items.filter((item) => item.type !== "course");
+  for (const item of others) if (item.course && !matchCourse(known, item.course)) add(splitCourse(item.course));
+  return [...added, ...others];
+}
+
 /** The parts of the template, in the order they are saved, and what each one holds. */
 const TEMPLATE_PARTS = { courses: "course", events: "event", assignments: "assignment", exams: "exam" };
 
@@ -91,7 +116,7 @@ What goes where:
 
 Rules:
 - Add as many entries to each list as you need. Leave a list empty if there is nothing for it.
-- In "course", always use the same code you used in "courses".
+- In "course", always use the same code you used in "courses". Helpmi creates any course that I do not have yet, so list every class you find.
 - Dates are YYYY-MM-DD and times are 24-hour HH:MM.
 - Never guess. Use null for anything that is not stated or that you cannot read.
 - Today is ${date}. If a date has no year, use the one that fits the class dates.

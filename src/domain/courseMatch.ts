@@ -1,4 +1,7 @@
-import type { Course } from "../db/courses";
+export interface CourseName {
+  name: string;
+  code: string;
+}
 
 /** "bio101" and "BIO-101" both become "BIO 101". */
 const normalize = (text: string) =>
@@ -9,7 +12,7 @@ const normalize = (text: string) =>
     .trim();
 
 /** Finds the course a text such as "BIO 101 A Term 1" refers to, by code or exact name. */
-export function matchCourse<C extends Pick<Course, "name" | "code">>(courses: C[], hint: string | null): C | undefined {
+export function matchCourse<C extends CourseName>(courses: C[], hint: string | null): C | undefined {
   if (!hint) return undefined;
   const wanted = normalize(hint);
   return courses.find((course) => {

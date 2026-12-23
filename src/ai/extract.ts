@@ -19,7 +19,7 @@ export async function extractAssignments(
 Answer with a JSON array and nothing else: [{"title": "", "due_date": "YYYY-MM-DD", "due_time": "HH:MM", "course": "", "weight": 0}]
 Use null for anything not stated. Never guess a date. "weight" is the percent of the final grade for that one item.
 Today is ${today()}. If a date has no year, use the one that fits the syllabus's other dates.
-The student's courses: ${courseCodes.join(", ") || "none yet"}. Use one of these for "course" when it matches.`,
+The student's courses: ${courseCodes.join(", ") || "none yet"}. Use one of these for "course" when it matches. Otherwise use the code and name from the syllabus, such as "BIO 101 Intro Biology".`,
       text: syllabus,
     },
     http,
@@ -34,12 +34,13 @@ export async function parseQuickAdd(config: AiConfig, line: string, courseCodes:
     {
       system: `You turn a student's note into calendar items. Answer with JSON and nothing else: {"items": [...]}
 Each item is one of:
+{"type": "course", "name": "", "code": ""}
 {"type": "assignment", "title": "", "course": "", "due_date": "YYYY-MM-DD", "due_time": "HH:MM"}
 {"type": "exam", "title": "", "course": "", "date": "YYYY-MM-DD"}
 {"type": "event", "title": "", "course": "", "days": ["Mon"], "start_time": "HH:MM", "end_time": "HH:MM", "start_date": "YYYY-MM-DD", "end_date": "YYYY-MM-DD"}
 Something that repeats weekly, such as a lecture, is one event with several days. "MWF" is Mon, Wed, Fri. "TTh" is Tue, Thu.
 Times are 24-hour. Class times without am or pm are during the day. Use null for anything not stated. Never guess dates.
-Today is ${today()}. The student's courses: ${courseCodes.join(", ") || "none yet"}. Use one of these for "course" when it matches.`,
+Today is ${today()}. The student's courses: ${courseCodes.join(", ") || "none yet"}. Use one of these for "course" when it matches. If the note names another course, use its code or name in "course", and it will be created. Use a course item only when the note is about adding the course itself.`,
       text: line,
     },
     http,

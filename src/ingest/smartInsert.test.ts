@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { parseSmartItems, parseTemplate, templatePrompt } from "./smartInsert";
+import { parseSmartItems, parseTemplate, templatePrompt, withNewCourses } from "./smartInsert";
 
 test("reads assignments, events and exams", () => {
   const raw = JSON.stringify({
@@ -48,4 +48,26 @@ test("the prompt shows the template the app reads, and an empty one adds nothing
   expect(prompt).toContain("BIO 101");
   expect(prompt).toContain("September 1, 2026");
   expect(parseTemplate(prompt)).toEqual([]);
+});
+
+const saved = [{ name: "Intro Biology", code: "BIO 101" }];
+const exam = (course: string) => ({ type: "exam" as const, title: "Final", course, date: "" });
+test("quick add can name a course on its own", () => {
+  expect(parseSmartItems('{"items": [{"type": "course", "name": "World History", "code": "HIST 210"}]}')).toEqual([{ type: "course", title: "World History", course: "HIST 210" }]);
+});
+test("courses that exist are matched, whatever their case", () => {
+  const items = [exam("bio 101"), exam("BIO-101"), exam("intro biology"), exam("")];
+  expect(withNewCourses([{ type: "course", title: "INTRO BIOLOGY", course: "" }, ...items], saved)).toEqual(items);
+});
+test("a missing course is added once, before its items", () => {
+  const items = [exam("hist 210"), exam("HIST210: World History"), exam("Pottery")];
+  expect(withNewCourses(items, saved)).toEqual([{ type: "course", title: "HIST 210", course: "HIST 210" }, { type: "course", title: "Pottery", course: "" }, ...items]);
+});
+test("a listed course is not added again, and a repeated one only once", () => {
+  const course = { type: "course" as const, title: "World History", course: "HIST 210" };
+  expect(withNewCourses([course, { ...course, course: "hist 210" }, exam("Hist 210")], saved)).toEqual([course, exam("Hist 210")]);
+});
+test("two courses may share a name", () => {
+  const course = { type: "course" as const, title: "Intro Biology", course: "BIO 102" };
+  expect(withNewCourses([course], saved)).toEqual([course]);
 });

@@ -31,7 +31,7 @@ function QuickAdd() {
   const [line, setLine] = useState("");
   const [manual, setManual] = useState<"assignment" | "event">("assignment");
   const [added, setAdded] = useState("");
-  const found = useFound("item");
+  const found = useFound();
 
   const read = (event: FormEvent) => {
     event.preventDefault();
@@ -80,7 +80,7 @@ function FromSyllabus() {
   const { busy, error, run } = useTask();
   const [text, setText] = useState("");
   const [progress, setProgress] = useState("");
-  const found = useFound("assignment");
+  const found = useFound();
 
   const load = ([file]: File[]) =>
     run(async () => {

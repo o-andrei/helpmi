@@ -3,7 +3,6 @@ import { useQuery, useStore } from "../app/store";
 import { useTask } from "../app/useTask";
 import { copyText } from "../clipboard";
 import { listCourses } from "../db/courses";
-import { matchCourse } from "../domain/courseMatch";
 import { parseTemplate, templatePrompt } from "../ingest/smartInsert";
 import { Button, Card, ErrorText, fieldClass } from "./ui";
 import { codesOf, useFound } from "./useFound";
@@ -15,7 +14,7 @@ export function AnyAi() {
   const { error: copyError, run: runCopy } = useTask();
   const [answer, setAnswer] = useState("");
   const [copied, setCopied] = useState(false);
-  const found = useFound("new item");
+  const found = useFound();
   const prompt = templatePrompt(codesOf(useQuery(listCourses) ?? []), new Date());
 
   useEffect(() => {
@@ -35,9 +34,7 @@ export function AnyAi() {
     });
   const read = () =>
     run(async () => {
-      const courses = await listCourses(db);
-      const isNew = parseTemplate(answer).filter((item) => item.type !== "course" || !matchCourse(courses, item.course || item.title));
-      found.show(isNew, courses);
+      found.show(parseTemplate(answer), await listCourses(db));
       setAnswer("");
     });
 
