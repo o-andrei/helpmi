@@ -15,6 +15,8 @@ import { openBrowser } from "../ai/browserSignIn";
 import * as chatGpt from "../ai/chatGpt";
 import { http } from "../http";
 import { saveTextFile } from "../files/saveFile";
+import { MAP_EXAMPLE } from "../study/prompts";
+import { readSet } from "../study/read";
 import { readWritten } from "../study/write";
 import { App } from "./App";
 
@@ -765,4 +767,117 @@ test("a due time typed wrong is not dropped silently", async () => {
   expect(screen.getByLabelText("Due time (optional)")).toBeInvalid();
   await click("Add assignment");
   expect(await listAssignments(db)).toEqual([]);
+});
+
+test("a mock test can be typed, checked on the way, and explains every answer", async () => {
+  const id = await saveExam(db, { name: "Midterm", courseId: null, examDate: null });
+  const { set } = readSet({
+    questions: [
+      { type: "choice", prompt: "What makes ATP?", choices: ["Nucleus", "Mitochondria"], answers: [1], hints: ["Folds"], explanation: "It runs respiration", solution: ["Look for folds"] },
+      { type: "open", prompt: "Why are cells small?", model: "Surface to volume" },
+    ],
+  });
+  await updateStudySet(db, id, () => set);
+  start();
+  await nav("Study");
+  await click(/Midterm/);
+  await click("Typed");
+  await click("After each question");
+  await user.click(screen.getByRole("checkbox", { name: "Allow hints" }));
+  await user.click(screen.getByRole("checkbox", { name: "Time limit" }));
+  await click("Types, topics and more");
+  await click(/^Explain/);
+  expect(screen.getByText("1 of 1 that match")).toBeVisible();
+  await click(/^Explain/);
+  await click("Start test");
+  for (let i = 0; i < 2; i++) {
+    if (screen.queryByText("What makes ATP?")) {
+      expect(screen.queryByRole("button", { name: /Nucleus/ })).toBeNull();
+      await click("Hint");
+      expect(screen.getByText("Hint: Folds")).toBeVisible();
+      await user.type(screen.getByLabelText("Your answer"), "ribosome");
+      await click("Check");
+      expect(screen.getByText("Look for folds")).toBeVisible();
+    } else await user.type(screen.getByLabelText("Your answer"), "Food gets in");
+    if (i === 0) await click("Next");
+  }
+  await click("Hand in");
+  expect(await screen.findByText("Mark your written answers")).toBeVisible();
+  await click("Got it");
+  await click("See results");
+  expect(await screen.findByText("1 of 2 right")).toBeVisible();
+  expect(screen.getByText("ribosome")).toBeVisible();
+  expect(screen.queryByText("Food gets in")).toBeNull();
+  await click("All (2)");
+  expect(screen.getByText("Food gets in")).toBeVisible();
+  await click("Practice the 1 you missed");
+  expect(await screen.findByRole("button", { name: /Nucleus/ })).toBeVisible();
+  expect(await listReviews(db)).toHaveLength(2);
+});
+
+test("handing in with gaps asks first", async () => {
+  const id = await saveExam(db, { name: "Midterm", courseId: null, examDate: null });
+  await updateStudySet(db, id, () => readWritten("One?\n= 1\n\nTwo?\n= 2").set);
+  start();
+  await nav("Study");
+  await click(/Midterm/);
+  await click("Multiple choice");
+  await click("Start test");
+  await user.click(within(await screen.findByRole("group", { name: "Choices" })).getAllByRole("button")[0]);
+  await click("Hand in");
+  expect(await screen.findByText("1 without an answer")).toBeVisible();
+  await click("Hand in anyway");
+  expect(await screen.findByText(/of 2 right/)).toBeVisible();
+});
+
+test("a lesson grows with more parts, and opens where it was left", async () => {
+  start();
+  await newSet("Growth unit");
+  const paste = async (value: object) => {
+    await user.click(await screen.findByLabelText("The AI's answer"));
+    await user.paste(JSON.stringify(value));
+    await click("Read answer");
+    await click("Add 1 item");
+  };
+  await paste({ ...LESSON.lessons[0], next: ["Halving"] });
+  await click("Open Growth");
+  await click("Get these parts");
+  await click("Copy lesson prompt");
+  await waitFor(() => expect(copyText).toHaveBeenLastCalledWith(expect.stringMatching(/"continues": "Growth"[\s\S]*Write about: Halving/)));
+  await paste({
+    title: "Growth",
+    continues: "Growth",
+    variables: [{ id: "h", label: "Halvings", min: 0, max: 5, step: 1, value: 2 }],
+    sections: [{ title: "Halving", blocks: [{ type: "example", problem: "Halve 8", steps: [{ text: "8 / 2" }, { text: "Once more: {{8 / 2 ^ h}}" }], answer: "2" }] }],
+  });
+  expect(await screen.findByRole("heading", { name: "Halving" })).toBeVisible();
+  expect(screen.queryByText("8 / 2")).toBeNull();
+  await click("Show the first step");
+  expect(screen.getByText("8 / 2")).toBeVisible();
+  await click("Next step");
+  expect(screen.getByText("Once more: 2")).toBeVisible();
+  await click("All lessons");
+  await click("Open Growth");
+  expect(await screen.findByRole("heading", { name: "Halving" })).toBeVisible();
+});
+
+test("a map can be made with any AI, clicked through and edited", async () => {
+  start();
+  await newSet("Cells");
+  await click("Copy map prompt");
+  await waitFor(() => expect(copyText).toHaveBeenLastCalledWith(expect.stringContaining('"kind": "map"')));
+  await user.click(screen.getByLabelText("The AI's answer"));
+  await user.paste(MAP_EXAMPLE);
+  await click("Read answer");
+  await click("Add 1 item");
+  expect(await screen.findByRole("heading", { name: "The cell" })).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Mitochondria", pressed: false }));
+  expect(await screen.findByText(/once free bacteria/)).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Outer membrane" }));
+  expect(screen.getByText("Lets small molecules through")).toBeVisible();
+  await click("Edit");
+  await user.type(await screen.findByLabelText("Notes, one per line"), "{Enter}My own note");
+  await click("Save idea");
+  await click("Explore");
+  expect(await screen.findByText("My own note")).toBeVisible();
 });

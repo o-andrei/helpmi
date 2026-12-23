@@ -63,6 +63,32 @@ function Drawn({ shape, env, unit, arrowId }: { shape: Shape; env: Env; unit: nu
   }
 }
 
+const Arrows = ({ id }: { id: string }) => (
+  <defs>
+    {TONES.map((tone) => (
+      <marker key={tone} id={`${id}-${tone}`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+        <path d="M0 0L10 5L0 10z" stroke="none" style={{ fill: COLORS[tone] }} />
+      </marker>
+    ))}
+  </defs>
+);
+const drawnCopies = (shape: Shape, env: Env, unit: number, arrowId: string) =>
+  copies(shape, env)
+    .filter((inside) => shape.show === null || isTrue(calc(inside, shape.show)))
+    .map((inside, j) => <Drawn key={j} shape={shape} env={inside} unit={unit} arrowId={arrowId} />);
+
+/** The drawing alone and small, without its words, which could not be read. */
+export function Thumbnail({ block, env }: { block: BlockOf<"diagram">; env: Env }) {
+  const id = useId();
+  const unit = block.width / 60;
+  return (
+    <svg aria-hidden="true" viewBox={`0 0 ${block.width} ${block.height}`} className="h-10 w-12 shrink-0">
+      <Arrows id={id} />
+      {block.shapes.filter((s) => s.kind !== "text").map((shape, i) => <g key={i}>{drawnCopies(shape, env, unit, id)}</g>)}
+    </svg>
+  );
+}
+
 export function Diagram({ block, env }: { block: BlockOf<"diagram">; env: Env }) {
   const [selected, setSelected] = useState<number | null>(null);
   const arrowId = useId();
@@ -75,17 +101,9 @@ export function Diagram({ block, env }: { block: BlockOf<"diagram">; env: Env })
     <figure className="flex flex-col gap-2">
       {block.title && <figcaption className="text-[15px] font-semibold"><Rich text={block.title} /></figcaption>}
       <svg viewBox={`0 0 ${block.width} ${block.height}`} role="group" aria-label={block.title || "Diagram"} className="max-h-[460px] w-full rounded-md border border-line bg-canvas">
-        <defs>
-          {TONES.map((tone) => (
-            <marker key={tone} id={`${arrowId}-${tone}`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
-              <path d="M0 0L10 5L0 10z" stroke="none" style={{ fill: COLORS[tone] }} />
-            </marker>
-          ))}
-        </defs>
+        <Arrows id={arrowId} />
         {block.shapes.map((shape, i) => {
-          const drawn = copies(shape, env)
-            .filter((inside) => shape.show === null || isTrue(calc(inside, shape.show)))
-            .map((inside, j) => <Drawn key={j} shape={shape} env={inside} unit={unit} arrowId={arrowId} />);
+          const drawn = drawnCopies(shape, env, unit, arrowId);
           if (!shape.info) return <g key={i}>{drawn}</g>;
           const toggle = () => setSelected(selected === i ? null : i);
           const onKeyDown = (event: KeyboardEvent) => {

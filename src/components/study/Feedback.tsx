@@ -2,11 +2,20 @@ import { type Drawing, rightAnswer } from "../../study/grade";
 import type { Question } from "../../study/types";
 import { Rich } from "./Rich";
 
-/** What the right answer is and why. */
-export function Feedback({ question, drawing, isRight }: { question: Question; drawing: Drawing; isRight: boolean | null }) {
-  const showsAnswer = isRight === null ? question.type !== "choice" : !isRight && ["number", "text", "blanks"].includes(question.type);
+export function Hints({ question, drawing, count }: { question: Question; drawing: Drawing; count: number }) {
+  if (!count) return null;
   return (
-    <div role="status" className="flex flex-col gap-2 border-l-2 border-line-strong pl-4 text-[15px] leading-6">
+    <ul className="flex flex-col gap-1 text-[15px] leading-6 text-muted">
+      {question.hints.slice(0, count).map((hint, i) => <li key={i}>Hint: <Rich text={hint} env={drawing.env} /></li>)}
+    </ul>
+  );
+}
+
+/** What the right answer is, why, and how to get there. `isReview` is for when the question itself does not show the answer. */
+export function Feedback({ question, drawing, isRight, isReview }: { question: Question; drawing: Drawing; isRight: boolean | null; isReview?: boolean }) {
+  const showsAnswer = isReview || (isRight === null ? question.type !== "choice" : !isRight && ["number", "text", "blanks"].includes(question.type));
+  return (
+    <div role={isReview ? undefined : "status"} className="flex flex-col gap-2 border-l-2 border-line-strong pl-4 text-[15px] leading-6">
       {isRight !== null && <p className={`font-semibold ${isRight ? "text-good" : "text-danger"}`}>{isRight ? "Right" : "Not quite"}</p>}
       {showsAnswer && (
         <p className="whitespace-pre-wrap">
@@ -19,11 +28,14 @@ export function Feedback({ question, drawing, isRight }: { question: Question; d
           {question.points.map((point, i) => <li key={i}><Rich text={point} /></li>)}
         </ul>
       )}
-      {question.explanation && <p className="whitespace-pre-wrap"><Rich text={question.explanation} env={drawing.env} /></p>}
+      {question.explanation && <p className="max-w-[68ch] whitespace-pre-wrap"><Rich text={question.explanation} env={drawing.env} /></p>}
       {question.solution.length > 0 && (
-        <ol className="list-decimal pl-5">
-          {question.solution.map((step, i) => <li key={i}><Rich text={step} env={drawing.env} /></li>)}
-        </ol>
+        <div>
+          <p className="text-sm font-medium text-muted">Solution</p>
+          <ol className="max-w-[68ch] list-decimal pl-5">
+            {question.solution.map((step, i) => <li key={i}><Rich text={step} env={drawing.env} /></li>)}
+          </ol>
+        </div>
       )}
     </div>
   );

@@ -8,10 +8,12 @@ import type { Question } from "../../study/types";
 import { Button, Card, ErrorText } from "../ui";
 import { Answer } from "./Answer";
 import { Figure } from "./Blocks";
-import { Feedback } from "./Feedback";
-import { Rich } from "./Rich";
+import { Feedback, Hints } from "./Feedback";
 
 export interface Outcome {
+  /** As it is kept in the set. */
+  source: Question;
+  /** As it was asked, which may be another type. */
   question: Question;
   drawing: Drawing;
   response: Response;
@@ -27,7 +29,7 @@ const start = (question: Question, tries = 0): Attempt => ({ question, drawing: 
 const MAX_TRIES = 2;
 
 /** Number keys pick an answer, and Enter goes on, wherever the focus is. */
-function useKeys(submit: () => void) {
+export function useKeys(submit: () => void) {
   const box = useRef<HTMLFormElement>(null);
   const latest = useRef(submit);
   latest.current = submit;
@@ -49,7 +51,7 @@ function useKeys(submit: () => void) {
   return box;
 }
 
-const Bar = ({ done, total }: { done: number; total: number }) => (
+export const Bar = ({ done, total }: { done: number; total: number }) => (
   <div role="progressbar" aria-label="Progress" aria-valuenow={done} aria-valuemin={0} aria-valuemax={total} className="h-1 bg-line">
     <div className="h-full bg-accent" style={{ width: `${(done / total) * 100}%` }} />
   </div>
@@ -73,7 +75,7 @@ export function Practice({ examId, questions, onDone, onClose }: { examId: strin
   const record = (mark: Grade) => {
     const isRight = mark !== "again";
     if (tries === 0) {
-      setOutcomes([...outcomes, { question, drawing, response, isRight }]);
+      setOutcomes([...outcomes, { source: question, question, drawing, response, isRight }]);
       void run(() => recordReview(db, examId, question.id, mark, new Date()));
     }
     if (!isRight && tries < MAX_TRIES) setQueue([...queue, start(question, tries + 1)]);
@@ -94,7 +96,7 @@ export function Practice({ examId, questions, onDone, onClose }: { examId: strin
   const rate = (mark: Grade) => {
     record(mark);
     const isRight = mark !== "again";
-    next(tries === 0 ? [...outcomes, { question, drawing, response, isRight }] : outcomes, queue.length + Number(!isRight && tries < MAX_TRIES));
+    next(tries === 0 ? [...outcomes, { source: question, question, drawing, response, isRight }] : outcomes, queue.length + Number(!isRight && tries < MAX_TRIES));
   };
   /** Gives up on it, which counts as not knowing. */
   const showAnswer = () => {
@@ -127,11 +129,7 @@ export function Practice({ examId, questions, onDone, onClose }: { examId: strin
           {question.figure && <Figure block={question.figure} env={drawing.env} />}
           <Answer question={question} drawing={drawing} response={response} onChange={setResponse} marks={isChecked ? (result?.parts ?? []) : null} />
         </div>
-        {hints > 0 && !isChecked && (
-          <ul className="flex flex-col gap-1 text-[15px] leading-6 text-muted">
-            {question.hints.slice(0, hints).map((hint, i) => <li key={i}>Hint: <Rich text={hint} env={drawing.env} /></li>)}
-          </ul>
-        )}
+        {!isChecked && <Hints question={question} drawing={drawing} count={hints} />}
         {isChecked && <Feedback question={question} drawing={drawing} isRight={result?.isRight ?? null} />}
         <ErrorText>{error}</ErrorText>
         <div className="flex items-center gap-3">
@@ -153,119 +151,6 @@ export function Practice({ examId, questions, onDone, onClose }: { examId: strin
           )}
         </div>
       </form>
-    </Card>
-  );
-}
-
-const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-
-/** Like the real thing: any order, no feedback, and the clock hands it in. */
-export function TimedTest({ examId, questions, minutes, onDone, onClose }: { examId: string; questions: Question[]; minutes: number; onDone: (outcomes: Outcome[]) => void; onClose: () => void }) {
-  const { db } = useStore();
-  const { busy, error, run } = useTask();
-  const [attempts] = useState(() => questions.map((q) => start(q)));
-  const [responses, setResponses] = useState<Response[]>(() => questions.map((q) => emptyResponse(q)));
-  const [index, setIndex] = useState(0);
-  const [end] = useState(() => Date.now() + minutes * 60_000);
-  const [now, setNow] = useState(() => Date.now());
-  const left = Math.max(0, Math.round((end - now) / 1000));
-  const { question, drawing } = attempts[index];
-
-  const handIn = () =>
-    run(async () => {
-      const outcomes = attempts.map((a, i) => ({ ...a, response: responses[i], isRight: grade(a.question, a.drawing.env, responses[i])?.isRight ?? false }));
-      for (const o of outcomes) await recordReview(db, examId, o.question.id, o.isRight ? "good" : "again", new Date());
-      onDone(outcomes);
-    });
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 500);
-    return () => clearInterval(timer);
-  }, []);
-  const isOver = left === 0;
-  useEffect(() => {
-    if (isOver) void handIn();
-    // The answers at that moment count, and it happens once.
-  }, [isOver]);
-  const isLast = index === attempts.length - 1;
-  const box = useKeys(() => !isLast && setIndex(index + 1));
-  const answered = attempts.filter((a, i) => isAnswered(a.question, responses[i])).length;
-
-  return (
-    <Card className="overflow-hidden">
-      <Bar done={answered} total={attempts.length} />
-      <form
-        ref={box}
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!isLast) setIndex(index + 1);
-        }}
-        className="flex flex-col gap-5 p-6"
-      >
-        <div className="flex items-center justify-between text-sm text-muted">
-          <span>{answered} of {attempts.length} answered</span>
-          <span role="timer" className={`text-[17px] font-semibold ${left < 60 ? "text-danger" : "text-ink"}`}>{clock(left)}</span>
-        </div>
-        <div role="group" aria-label="Questions" className="flex flex-wrap gap-1">
-          {attempts.map((a, i) => (
-            <button key={i} type="button" aria-label={`Question ${i + 1}${isAnswered(a.question, responses[i]) ? ", answered" : ""}`} aria-current={i === index ? "step" : undefined} onClick={() => setIndex(i)} className={`size-8 rounded border text-sm focus-visible:outline-2 focus-visible:outline-accent aria-[current=step]:border-accent aria-[current=step]:font-semibold ${isAnswered(a.question, responses[i]) ? "border-line bg-accent-soft text-accent" : "border-line text-muted"}`}>
-              {i + 1}
-            </button>
-          ))}
-        </div>
-        <div key={index} className="flex flex-col gap-5">
-          {question.figure && <Figure block={question.figure} env={drawing.env} />}
-          <Answer question={question} drawing={drawing} response={responses[index]} onChange={(r) => setResponses(responses.map((old, i) => (i === index ? r : old)))} marks={null} />
-        </div>
-        <ErrorText>{error}</ErrorText>
-        <div className="flex items-center gap-3">
-          <Button disabled={index === 0} onClick={() => setIndex(index - 1)}>Back</Button>
-          <Button type="submit" disabled={isLast}>Next</Button>
-          <Button className="ml-auto" onClick={onClose}>Leave without a score</Button>
-          <Button kind="primary" disabled={busy} onClick={handIn}>Hand in</Button>
-        </div>
-      </form>
-    </Card>
-  );
-}
-
-export function Results({ outcomes, minutes, onAgain, onClose, onLog }: { outcomes: Outcome[]; minutes: number; onAgain: (questions: Question[]) => void; onClose: () => void; onLog: () => Promise<void> }) {
-  const { busy, error, run } = useTask();
-  const [isLogged, setIsLogged] = useState(false);
-  const right = outcomes.filter((o) => o.isRight).length;
-  const missed = outcomes.filter((o) => !o.isRight);
-  return (
-    <Card className="flex flex-col gap-5 p-6">
-      <div>
-        <p className="text-2xl leading-8 font-semibold">{right} of {outcomes.length} right</p>
-        <p className="mt-1 text-[15px] text-muted">{missed.length ? "The ones you missed come back tomorrow" : "All of them come back in a few days"}</p>
-      </div>
-      <div className="flex gap-3">
-        <Button kind="primary" onClick={onClose}>Done</Button>
-        {missed.length > 0 && <Button onClick={() => onAgain(missed.map((o) => o.question))}>Practice the {missed.length} you missed</Button>}
-        <Button
-          disabled={busy || isLogged}
-          onClick={() =>
-            run(async () => {
-              await onLog();
-              setIsLogged(true);
-            })
-          }
-        >
-          {isLogged ? "Added to your study log" : `Add ${minutes} min to study log`}
-        </Button>
-      </div>
-      <ErrorText>{error}</ErrorText>
-      {missed.length > 0 && (
-        <ul className="flex flex-col divide-y divide-line border-t border-line">
-          {missed.map(({ question, drawing }) => (
-            <li key={question.id} className="flex flex-col gap-3 py-4">
-              <p className="text-[15px] leading-6 font-medium whitespace-pre-wrap"><Rich text={question.prompt.replace(/\[\[.+?\]\]/g, "____")} env={drawing.env} /></p>
-              {question.type === "choice" && <p className="text-[15px]"><span className="text-muted">Answer: </span>{question.answers.map((i) => question.choices[i]).join(", ")}</p>}
-              <Feedback question={question} drawing={drawing} isRight={null} />
-            </li>
-          ))}
-        </ul>
-      )}
     </Card>
   );
 }

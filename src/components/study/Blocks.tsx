@@ -5,7 +5,7 @@ import type { Block, BlockOf, Question, Variable } from "../../study/types";
 import { Button, Checkbox, Segmented } from "../ui";
 import { Answer } from "./Answer";
 import { Diagram } from "./Diagram";
-import { Feedback } from "./Feedback";
+import { Feedback, Hints } from "./Feedback";
 import { Bars, Plot } from "./Plot";
 import { Rich } from "./Rich";
 
@@ -202,16 +202,56 @@ function Scenario({ block }: { block: BlockOf<"scenario"> }) {
   );
 }
 
+/** A worked problem. Each step waits, so there is time to think of it first. */
+function Example({ block, live }: { block: BlockOf<"example">; live: Live }) {
+  const [shown, setShown] = useState(0);
+  const isDone = shown >= block.steps.length;
+  return (
+    <div className="flex flex-col gap-3 rounded-md border border-line bg-canvas p-4">
+      <p className="text-[13px] font-medium text-muted">Example problem</p>
+      <Title>{block.title}</Title>
+      <p className="max-w-[68ch] text-[15px] leading-7 whitespace-pre-wrap"><Rich text={block.problem} env={live.env} /></p>
+      {block.figure && <Figure block={block.figure} env={live.env} />}
+      {shown > 0 && (
+        <ol aria-live="polite" className="flex flex-col gap-3 border-t border-line pt-3">
+          {block.steps.slice(0, shown).map((step, i) => (
+            <li key={i} className="grid grid-cols-[24px_minmax(0,1fr)] gap-2 text-[15px] leading-6">
+              <span className="font-semibold text-muted">{i + 1}</span>
+              <span className="max-w-[68ch]">
+                {step.title && <strong className="block font-semibold"><Rich text={step.title} env={live.env} /></strong>}
+                <span className="whitespace-pre-wrap"><Rich text={step.text} env={live.env} /></span>
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {isDone && block.answer && <p className="border-l-2 border-good pl-4 text-[15px] leading-6"><span className="text-muted">Answer: </span><strong className="font-semibold"><Rich text={block.answer} env={live.env} /></strong></p>}
+      <div className="flex gap-2">
+        {isDone ? (
+          <Button small onClick={() => setShown(0)}>Hide the steps</Button>
+        ) : (
+          <>
+            <Button small onClick={() => setShown(shown + 1)}>{shown ? "Next step" : "Show the first step"}</Button>
+            <Button small onClick={() => setShown(block.steps.length)}>Show all</Button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /** One question inside a lesson. Trying again draws new numbers. */
 function Check({ question }: { question: Question }) {
   const [drawing, setDrawing] = useState(() => draw(question));
   const [response, setResponse] = useState(() => emptyResponse(question));
   const [isChecked, setIsChecked] = useState(false);
+  const [hints, setHints] = useState(0);
   const result = isChecked ? grade(question, drawing.env, response) : null;
   return (
     <div className="flex flex-col gap-4 rounded-md border border-line p-4">
       <Answer key={isChecked ? "checked" : "open"} question={question} drawing={drawing} response={response} onChange={setResponse} marks={isChecked ? (result?.parts ?? []) : null} />
-      {isChecked && <Feedback question={question} drawing={drawing} isRight={result?.isRight ?? null} />}
+      {!isChecked && <Hints question={question} drawing={drawing} count={hints} />}
+      {isChecked && <Feedback question={question} drawing={drawing} isRight={isAnswered(question, response) ? (result?.isRight ?? null) : null} />}
       {isChecked ? (
         <Button
           className="self-start"
@@ -219,14 +259,17 @@ function Check({ question }: { question: Question }) {
             setDrawing(draw(question));
             setResponse(emptyResponse(question));
             setIsChecked(false);
+            setHints(0);
           }}
         >
           Try again
         </Button>
       ) : (
-        <Button className="self-start" disabled={!isAnswered(question, response)} onClick={() => setIsChecked(true)}>
-          Check
-        </Button>
+        <div className="flex gap-2">
+          <Button disabled={!isAnswered(question, response)} onClick={() => setIsChecked(true)}>Check</Button>
+          {hints < question.hints.length && <Button onClick={() => setHints(hints + 1)}>{hints ? "Another hint" : "Hint"}</Button>}
+          <Button onClick={() => setIsChecked(true)}>Show solution</Button>
+        </div>
       )}
     </div>
   );
@@ -269,6 +312,8 @@ function render(block: Block, live: Live): ReactNode {
       return <Steps block={block} live={live} />;
     case "challenge":
       return <Challenge block={block} live={live} />;
+    case "example":
+      return <Example block={block} live={live} />;
     case "reveal":
       return <Reveal block={block} live={live} />;
     case "table":

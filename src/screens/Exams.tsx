@@ -16,7 +16,7 @@ export function Exams({ go }: { go: Go }) {
 
   return (
     <>
-      <PageHeader title="Study" subtitle="Practice questions and interactive lessons for an exam, a chapter or a whole course">
+      <PageHeader title="Study" subtitle="Practice questions, lessons and maps for an exam, a chapter or a whole course">
         <Button kind="primary" onClick={() => setAdding(true)}>
           New study set
         </Button>

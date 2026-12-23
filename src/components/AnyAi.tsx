@@ -3,7 +3,7 @@ import { useQuery, useStore } from "../app/store";
 import { useTask } from "../app/useTask";
 import { listCourses } from "../db/courses";
 import { parseTemplate, templatePrompt } from "../ingest/smartInsert";
-import { CopyButton } from "./study/Make";
+import { CopyButton } from "./study/AskAi";
 import { Button, Card, ErrorText, fieldClass } from "./ui";
 import { codesOf, useFound } from "./useFound";
 
