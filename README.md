@@ -1,13 +1,14 @@
 # Helpmi
 
-A desktop study app for Mac and Windows. Everything is stored on your computer, with no account.
+A desktop study app for Mac and Windows. Everything is stored on your computer and works without an account.
 
 - **Today and Calendar:** what is due this week (through Monday morning), classes and exams. The week view shows only the hours you use, and the day view also shows your notes. A red line marks the current time. Click a day or time to add something, use Select to delete or finish several things at once, and tick **Only this day** to change or remove one day of a repeating event.
 - **Canvas sync:** paste your calendar feed link in Settings. In Canvas it is under Calendar > Calendar Feed. Helpmi syncs when it opens, or with Cmd/Ctrl+S.
 - **Add:** type a sentence such as "BIO 101 lecture MWF 10:15-11:05, Sep 3 to Dec 10", or upload a syllabus. You check everything before it is saved. Cmd/Ctrl+N opens it.
 - **Study:** practice questions of eight kinds (choice, fill in, matching, sorting, ordering, numbers that change every time and more) and lessons with sliders, live graphs, drawings and worked examples, which grow part by part to any length. Mock tests can be timed, typed or multiple choice, and checked as you go or at the end, with a solution for every question. Copy a prompt into any AI app and paste its answer back, or work without AI: write questions in a quick format, paste a practice exam or a card list, or find terms in your own material. Missed questions come back on the right day, and new ones are spread out until the exam. A visual map shows how the ideas connect, with notes and pictures to click through. Cards and notes are there too.
 - **Focus timer and study log:** time your work, record what you learned and keep a streak.
-- **Move to another computer:** export a `.helpmi` file in Settings and import it there.
+- **Sync (optional):** create an account in Settings to keep several computers the same. See [Accounts and sync](#accounts-and-sync).
+- **Move to another computer without an account:** export a `.helpmi` file in Settings and import it there.
 
 ## Install
 
@@ -15,6 +16,20 @@ Download the `.dmg` (Mac) or `.exe` (Windows) from Releases. The app is not sign
 
 - **Mac:** open Helpmi once and close the warning, then go to System Settings > Privacy & Security and choose **Open Anyway**.
 - **Windows:** choose **More info**, then **Run anyway**.
+
+## Accounts and sync
+
+An account is optional. With one, Helpmi syncs when it opens, shortly after each change, and with the **Sync** button or Cmd/Ctrl+S.
+
+- **Only you can read your data.** It is encrypted on your computer before it is sent, with a key that only your password or your recovery code can open. The server never gets either one.
+- **Save your recovery code.** It is shown once, when you sign up. If you forget your password, you need this code or a computer that is still signed in. Without either, the online copy cannot be opened by anyone. What is on your computers stays there.
+- **The newest change wins.** If two computers changed the same study set, both sets of changes are kept.
+- **Never synced:** API keys, AI sign-ins, the Canvas link, your name and the theme.
+- The server can see your email, when you sync, which kind of computer you use, and how much data you have, but not what is in it.
+
+In Settings you can change your email or password, turn on two-step login, see and sign out your computers, and delete the account with everything in it.
+
+The server is a Supabase project. Its tables and access rules are in `supabase/migrations`, and `supabase/tests/attacks.sql` tries to break them.
 
 ## AI features
 

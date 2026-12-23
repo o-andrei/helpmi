@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { useQuery, useStore } from "../app/store";
 import { useSync } from "../app/sync";
 import { useTask } from "../app/useTask";
@@ -6,9 +6,10 @@ import { cancelSignIn, openBrowser } from "../ai/browserSignIn";
 import { CHATGPT, chatGptAccount, chatGptToken, signInChatGpt, signOutChatGpt } from "../ai/chatGpt";
 import { listModels, PROVIDERS } from "../ai/client";
 import { connectOpenRouter, OPENROUTER, OPENROUTER_FREE_MODEL } from "../ai/openRouter";
+import { AccountCard } from "../components/account/AccountCard";
 import { AnyAi } from "../components/AnyAi";
 import { FileInput } from "../components/FilePicker";
-import { Button, Card, Dialog, ErrorText, Field, fieldClass, PageHeader, Segmented } from "../components/ui";
+import { Button, Dialog, ErrorText, Field, fieldClass, PageHeader, Segmented, SettingsCard } from "../components/ui";
 import { getSettings, saveSettings, type SettingKey } from "../db/settings";
 import { exportData, importData } from "../db/transfer";
 import { ago } from "../domain/ago";
@@ -42,16 +43,6 @@ function useSave() {
       );
     return writes;
   };
-}
-
-function SettingsCard({ title, about, children }: { title: string; about: string; children: ReactNode }) {
-  return (
-    <Card className="p-5">
-      <h2 className="text-[17px] leading-[21px] font-semibold">{title}</h2>
-      <p className="mt-1.5 mb-3 text-sm text-muted">{about}</p>
-      {children}
-    </Card>
-  );
 }
 
 function CanvasSync({ saved }: { saved: Values }) {
@@ -354,7 +345,7 @@ function DataCard({ onImported }: { onImported: () => void }) {
       {file && (
         <Dialog title={`Import ${file.name}`} onClose={() => setFile(undefined)}>
           <p className="text-[15px]">Merge adds what is in the file and keeps what you have. When both have the same item, the newer one wins.</p>
-          <p className="mt-3 text-[15px]">Replace deletes everything in Helpmi on this computer first. This cannot be undone.</p>
+          <p className="mt-3 text-[15px]">Replace deletes everything in Helpmi first, also on your other computers if you sync. This cannot be undone.</p>
           <div className="mt-6 flex justify-end gap-3">
             <Button kind="danger" className="mr-auto" onClick={() => importAll("replace")}>
               Replace everything
@@ -378,6 +369,7 @@ export function Settings() {
     <>
       <PageHeader title="Settings" />
       <div className="flex max-w-[760px] flex-col gap-5">
+        <AccountCard />
         <CanvasSync saved={saved} />
         <Appearance key={`${imports}-${imports ? saved.name : ""}`} saved={saved} />
         <AiInsert saved={saved} />

@@ -159,3 +159,13 @@ export function Dialog({ title, onClose, wide, children }: { title: string; onCl
     </dialog>
   );
 }
+
+export function SettingsCard({ title, about, children }: { title: string; about: string; children: ReactNode }) {
+  return (
+    <Card className="p-5">
+      <h2 className="text-[17px] leading-[21px] font-semibold">{title}</h2>
+      <p className="mt-1.5 mb-3 text-sm text-muted">{about}</p>
+      {children}
+    </Card>
+  );
+}

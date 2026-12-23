@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { Db } from "../db/db";
 import { getSettings } from "../db/settings";
 import { Add } from "../screens/Add";
@@ -9,6 +9,7 @@ import { ExamDetail } from "../screens/ExamDetail";
 import { Exams } from "../screens/Exams";
 import { Settings } from "../screens/Settings";
 import { Today } from "../screens/Today";
+import { AccountProvider, useAccount } from "./account";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { type Go, navScreenOf, type Route } from "./routes";
 import { Sidebar } from "./Sidebar";
@@ -38,7 +39,12 @@ function Screen({ route, go }: { route: Route; go: Go }) {
 
 function Shell() {
   const [route, go] = useState<Route>({ screen: "today" });
-  const { sync } = useSync();
+  const { sync: syncCanvas } = useSync();
+  const { sync: syncAccount, email } = useAccount();
+  const sync = useCallback(async () => {
+    await syncCanvas();
+    if (email) await syncAccount();
+  }, [syncCanvas, syncAccount, email]);
   const theme = useQuery(getSettings)?.theme;
 
   useEffect(() => {
@@ -63,7 +69,7 @@ function Shell() {
 
   return (
     <div className="flex h-screen">
-      <Sidebar current={navScreenOf(route)} go={go} />
+      <Sidebar current={navScreenOf(route)} go={go} onSync={sync} />
       <main className="flex-1 overflow-y-auto p-9">
         <Screen route={route} go={go} />
       </main>
@@ -76,7 +82,9 @@ export function App({ db }: { db: Db }) {
     <ErrorBoundary>
       <StoreProvider db={db}>
         <SyncProvider>
-          <Shell />
+          <AccountProvider>
+            <Shell />
+          </AccountProvider>
         </SyncProvider>
       </StoreProvider>
     </ErrorBoundary>
