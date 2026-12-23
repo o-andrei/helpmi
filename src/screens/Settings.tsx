@@ -227,7 +227,7 @@ function AiInsert({ saved }: { saved: Values }) {
         {signingIn ? (
           <div className="flex items-center gap-4">
             <p role="status" className="text-[15px]">
-              Finish signing in in your browser…
+              Finish signing in in your browser…{provider === CHATGPT && " ChatGPT may ask twice the first time."}
             </p>
             <Button onClick={() => cancelSignIn()}>Cancel</Button>
           </div>

@@ -148,24 +148,29 @@ test.each([
 
 const refuse = (body: string, status = 400) => async (url: string, init?: RequestInit) =>
   url.endsWith("/token") ? new Response(body, { status }) : http(url, init);
-test("a refused code says why, and the next try reuses the issued client", async () => {
-  await expect(signInChatGpt(db, refuse('{"error": "invalid_grant"}'), browser())).rejects.toThrow("(400 invalid_grant)");
-  expect(chatGptAccount(await getSettings(db)).signedIn).toBe(false);
-  await signInChatGpt(db, http, browser(""));
-  expect(opened.searchParams.get("client_id")).toBe("oaiapp_1");
+test("a refused first code sends the user back once with the issued client", async () => {
+  let refusals = 0;
+  const once = (url: string, init?: RequestInit) => (url.endsWith("/token") && !refusals++ ? refuse('{"error": "invalid_grant"}')(url, init) : http(url, init));
+  const asked: string[] = [];
+  await signInChatGpt(db, once, async (url) => {
+    asked.push(new URL(url).searchParams.get("client_id") ?? "");
+    return browser(asked.length === 1 ? undefined : "")(url);
+  });
+  expect(asked).toEqual(["dynamic_agent_client", "oaiapp_1"]);
   expect(opened.searchParams.has("login_hint")).toBe(false);
+  expect(opened.searchParams.has("agent_name_hint")).toBe(false);
   expect(chatGptAccount(await getSettings(db))).toEqual({ email: "student@example.com", signedIn: true });
 });
-test("a kept client that is refused again is dropped, so the user is never stuck", async () => {
-  const refused = refuse('{"error": "invalid_grant"}');
-  await expect(signInChatGpt(db, refused, browser())).rejects.toThrow();
-  await expect(signInChatGpt(db, refused, browser(""))).rejects.toThrow();
+test("a second refusal says why, and the next sign-in starts over", async () => {
+  const opens = vi.fn(browser());
+  await expect(signInChatGpt(db, refuse('{"error": "invalid_grant"}'), opens)).rejects.toThrow("(400 invalid_grant)");
+  expect(opens).toHaveBeenCalledTimes(2);
   await signInChatGpt(db, http, browser());
   expect(opened.searchParams.get("client_id")).toBe("dynamic_agent_client");
 });
 test("reads a nested error code, and never shows other text the server sent", async () => {
   await expect(signInChatGpt(db, refuse('{"error": {"code": "region_blocked", "message": "secret-text"}}', 403), browser())).rejects.toThrow("(403 region_blocked)");
-  const error = await signInChatGpt(db, refuse("<html>secret-text", 502), browser("")).catch((e: Error) => e.message);
+  const error = await signInChatGpt(db, refuse("<html>secret-text", 502), browser()).catch((e: Error) => e.message);
   expect(error).toContain("(502)");
   expect(error).not.toContain("secret-text");
 });

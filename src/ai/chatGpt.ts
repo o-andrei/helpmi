@@ -17,7 +17,6 @@ const NEW_CLIENT = "dynamic_agent_client";
 /** The account and client id are kept after signing out, because signing in again must reuse them. */
 interface Session {
   clientId: string;
-  /** Empty while a first sign-in is unfinished. */
   subject: string;
   email: string;
   accessToken?: string;
@@ -84,22 +83,25 @@ async function verifyIdToken(token: string, clientId: string, nonce: string, htt
   throw new Error("The ChatGPT sign-in could not be verified. Try again.");
 }
 
-/** Signs in through the browser. Pass `another` to use a different account from last time. */
-export async function signInChatGpt(db: Db, http: Http, browser: Browser, another = false): Promise<void> {
+/**
+ * Signs in through the browser. Pass `another` to use a different account from last time.
+ * `issued` is the client of a first sign-in that has to be repeated.
+ */
+export async function signInChatGpt(db: Db, http: Http, browser: Browser, another = false, issued?: string): Promise<void> {
   const settings = await getSettings(db);
-  const known = another ? null : readSession(settings);
+  const saved = readSession(settings);
+  // A client saved without an account is from a sign-in that never finished.
+  const known = another || issued || !saved?.subject ? null : saved;
+  const registered = issued ?? known?.clientId;
   const hostId = settings.chatgpt_host_id || `urn:uuid:${crypto.randomUUID()}`;
   if (!settings.chatgpt_host_id) await saveSettings(db, { chatgpt_host_id: hostId });
-
-  // A client kept from an unfinished sign-in gets one try. If that fails too, the next one starts over.
-  if (known && !known.subject) await saveSettings(db, { chatgpt_session: "" });
 
   const { verifier, challenge } = await createPkce();
   const [state, nonce] = [randomText(), randomText()];
   const redirect = "http://127.0.0.1:__PORT__/auth/callback";
   const { port, query } = await browser(
     `${ISSUER}/api/accounts/authorize?${new URLSearchParams({
-      ...(known ? { client_id: known.clientId, ...(known.email && { login_hint: known.email }) } : { client_id: NEW_CLIENT, agent_name_hint: "Helpmi" }),
+      ...(registered ? { client_id: registered, ...(known && { login_hint: known.email }) } : { client_id: NEW_CLIENT, agent_name_hint: "Helpmi" }),
       ext_agent_host_id: hostId,
       response_type: "code",
       redirect_uri: redirect,
@@ -112,8 +114,8 @@ export async function signInChatGpt(db: Db, http: Http, browser: Browser, anothe
     })}`,
   );
   const callback = readCallback(query, state);
-  const clientId = callback.clientId ?? known?.clientId;
-  if (!clientId || clientId === NEW_CLIENT || (known && clientId !== known.clientId)) {
+  const clientId = callback.clientId ?? registered;
+  if (!clientId || clientId === NEW_CLIENT || (registered && clientId !== registered)) {
     throw new Error("The sign-in was not completed. Try again.");
   }
 
@@ -127,13 +129,13 @@ export async function signInChatGpt(db: Db, http: Http, browser: Browser, anothe
   });
   if (!response.ok) {
     const reason = await errorCode(response);
-    // OpenAI asks that the next try reuse the client it just issued.
-    if (!known) await saveSession(db, { clientId, subject: "", email: "" });
+    // OpenAI may refuse the code of a first sign-in. It then has to be repeated with the client it just issued.
+    if (!registered && reason.endsWith(" invalid_grant")) return signInChatGpt(db, http, browser, another, clientId);
     throw new Error(`ChatGPT did not finish signing you in (${reason}). Try again.`);
   }
   const tokens = (await response.json()) as Tokens;
   const { sub, email = "" } = await verifyIdToken(tokens.id_token ?? "", clientId, nonce, http);
-  if (known?.subject && sub !== known.subject) throw new Error(`That is not the account you used before. Choose “Use another account” to switch.`);
+  if (known && sub !== known.subject) throw new Error(`That is not the account you used before. Choose “Use another account” to switch.`);
 
   const session = { clientId, subject: sub, email };
   if (!tokens.scope?.split(" ").includes(PLAN_SCOPE)) {
