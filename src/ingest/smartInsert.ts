@@ -10,7 +10,7 @@ export type SmartItem =
   | (Named & { type: "course" })
   | (Named & { type: "assignment"; date: string; time: string; weight?: number | null })
   | (Named & { type: "exam"; date: string })
-  | (Named & { type: "event"; days: number[]; startTime: string; endTime: string; startDate: string; endDate: string });
+  | (Named & { type: "event"; isAllDay?: boolean; days: number[]; startTime: string; endTime: string; startDate: string; endDate: string });
 
 const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 

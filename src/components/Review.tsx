@@ -11,7 +11,8 @@ import { toDueAt } from "../domain/due";
 import type { SmartItem } from "../ingest/smartInsert";
 import { COLORS } from "./CourseForm";
 import { CourseSelect } from "./CourseSelect";
-import { ScheduleFields } from "./EventForm";
+import { AllDay, ScheduleFields } from "./EventForm";
+import { TimeField } from "./TimeField";
 import { Button, Card, Checkbox, ErrorText, Field, fieldClass, Section } from "./ui";
 
 type Row = SmartItem & { id: string; include: boolean; courseId: string | null };
@@ -106,11 +107,16 @@ export function Review({ items, courses, onAdded }: Props) {
                   )}
                   {row.type === "assignment" && (
                     <Field label="Time">
-                      <input className={fieldClass} type="time" value={row.time} onChange={(e) => set(row.id, { time: e.target.value })} />
+                      <TimeField label="Time" value={row.time} onChange={(time) => set(row.id, { time })} />
                     </Field>
                   )}
                 </div>
-                {row.type === "event" && <ScheduleFields value={row} onChange={(patch) => set(row.id, patch)} />}
+                {row.type === "event" && (
+                  <>
+                    <AllDay value={row} onChange={(patch) => set(row.id, patch)} />
+                    <ScheduleFields value={row} onChange={(patch) => set(row.id, patch)} />
+                  </>
+                )}
               </div>
             </li>
           ))}

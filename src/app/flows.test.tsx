@@ -717,3 +717,52 @@ test("outside the hours shown, the current time never stands in for an hour", as
   expect(await screen.findByText("9:00am")).toBeVisible();
   expect(screen.getByText("10am")).toBeVisible();
 });
+
+test("times are typed the short way, and PM is assumed", async () => {
+  start();
+  await nav("Add");
+  await click("Event");
+  await user.type(await screen.findByLabelText("Title"), "Office hours");
+  await user.click(screen.getByRole("checkbox", { name: "One day only" }));
+  fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2026-01-08" } });
+  await user.type(screen.getByLabelText("Starts at"), "930 am");
+  expect(screen.getByLabelText("Starts at")).toHaveValue("930");
+  expect(screen.getByLabelText("Starts at: AM or PM")).toHaveValue("AM");
+  await user.type(screen.getByLabelText("Ends at"), "11");
+  expect(screen.getByLabelText("Ends at: AM or PM")).toHaveValue("AM");
+  await user.selectOptions(screen.getByLabelText("Ends at: AM or PM"), "PM");
+  await user.tab();
+  expect(screen.getByLabelText("Ends at")).toHaveValue("11:00");
+  await click("Add event");
+  await waitFor(async () => expect(await listEvents(db)).toMatchObject([{ startTime: "09:30", endTime: "23:00", isAllDay: false }]));
+  expect(screen.getByLabelText("Starts at")).toHaveValue("");
+});
+
+test("an all-day event needs no times and shows above the hours", async () => {
+  start();
+  await nav("Add");
+  await click("Event");
+  await user.type(await screen.findByLabelText("Title"), "Field trip");
+  await user.click(screen.getByRole("checkbox", { name: "One day only" }));
+  fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2026-01-06" } });
+  await click("Add event");
+  expect(await screen.findByRole("alert")).toHaveTextContent("tick All day");
+  await user.click(screen.getByRole("checkbox", { name: "All day" }));
+  expect(screen.queryByLabelText("Starts at")).toBeNull();
+  await click("Add event");
+  await waitFor(async () => expect(await listEvents(db)).toMatchObject([{ title: "Field trip", isAllDay: true, startTime: "" }]));
+  await nav("Calendar");
+  await click("Week");
+  await click(/Field trip/);
+  expect(screen.getByRole("checkbox", { name: "All day" })).toBeChecked();
+});
+
+test("a due time typed wrong is not dropped silently", async () => {
+  start();
+  await nav("Add");
+  await user.type(await screen.findByLabelText("Title"), "Essay");
+  await user.type(screen.getByLabelText("Due time (optional)"), "3:75");
+  expect(screen.getByLabelText("Due time (optional)")).toBeInvalid();
+  await click("Add assignment");
+  expect(await listAssignments(db)).toEqual([]);
+});

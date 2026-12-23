@@ -4,6 +4,7 @@ import { useQuery, useStore } from "../app/store";
 import { type Assignment, deleteAssignment, saveAssignment } from "../db/assignments";
 import { listCourses } from "../db/courses";
 import { splitDueAt, toDueAt } from "../domain/due";
+import { TimeField } from "./TimeField";
 import { Button, Dialog, ErrorText, Field, fieldClass } from "./ui";
 
 type Props = {
@@ -82,7 +83,7 @@ export function AssignmentForm({ assignment, date, onSaved, onCancel, onDeleted 
           <input className={fieldClass} type="date" value={form.date} onChange={(e) => set({ date: e.target.value })} />
         </Field>
         <Field label="Due time (optional)">
-          <input className={fieldClass} type="time" value={form.time} onChange={(e) => set({ time: e.target.value })} />
+          <TimeField label="Due time (optional)" value={form.time} onChange={(time) => set({ time })} />
         </Field>
       </div>
       <Field label="Notes">

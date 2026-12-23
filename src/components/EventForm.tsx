@@ -4,6 +4,7 @@ import { useStore } from "../app/store";
 import { useTask } from "../app/useTask";
 import { deleteEvent, type EventInput, type RecurringEvent, saveEvent, setSkippedDates } from "../db/events";
 import { CourseSelect } from "./CourseSelect";
+import { TimeField } from "./TimeField";
 import { Button, Checkbox, Dialog, ErrorText, Field, fieldClass } from "./ui";
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -11,11 +12,35 @@ const BLANK: EventInput = { courseId: null, title: "", days: [], startTime: "", 
 
 type Schedule = Omit<EventInput, "courseId" | "title" | "notes">;
 
+type FieldsProps = { value: Schedule; onChange: (patch: Partial<Schedule>) => void };
+
+function TimeFields({ value, onChange }: FieldsProps) {
+  return (
+    <>
+      <Field label="Starts at">
+        <TimeField label="Starts at" value={value.startTime} onChange={(startTime) => onChange({ startTime })} />
+      </Field>
+      <Field label="Ends at">
+        <TimeField label="Ends at" value={value.endTime} after={value.startTime} onChange={(endTime) => onChange({ endTime })} />
+      </Field>
+    </>
+  );
+}
+
+export function AllDay({ value, onChange }: FieldsProps) {
+  return (
+    <label className="flex cursor-pointer items-center gap-2.5 text-[15px]">
+      <Checkbox label="All day" checked={!!value.isAllDay} onChange={(isAllDay) => onChange({ isAllDay })} />
+      All day
+    </label>
+  );
+}
+
 /** The days, times and dates of a weekly event. */
-export function ScheduleFields({ value, onChange }: { value: Schedule; onChange: (patch: Partial<Schedule>) => void }) {
-  const input = (label: string, type: "time" | "date", key: "startTime" | "endTime" | "startDate" | "endDate") => (
+export function ScheduleFields({ value, onChange }: FieldsProps) {
+  const input = (label: string, key: "startDate" | "endDate") => (
     <Field label={label}>
-      <input className={fieldClass} type={type} value={value[key]} onChange={(e) => onChange({ [key]: e.target.value })} />
+      <input className={fieldClass} type="date" value={value[key]} onChange={(e) => onChange({ [key]: e.target.value })} />
     </Field>
   );
   return (
@@ -35,10 +60,9 @@ export function ScheduleFields({ value, onChange }: { value: Schedule; onChange:
         ))}
       </div>
       <div className="grid grid-cols-2 gap-4">
-        {input("Starts at", "time", "startTime")}
-        {input("Ends at", "time", "endTime")}
-        {input("First date", "date", "startDate")}
-        {input("Last date", "date", "endDate")}
+        {!value.isAllDay && <TimeFields value={value} onChange={onChange} />}
+        {input("First date", "startDate")}
+        {input("Last date", "endDate")}
       </div>
     </>
   );
@@ -104,23 +128,21 @@ export function EventForm({ event, date, initial, onSaved, onCancel }: Props) {
           <CourseSelect value={form.courseId} onChange={(courseId) => set({ courseId })} />
         </Field>
       </div>
-      {(!isSeries || date) && (
-        <label className="flex cursor-pointer items-center gap-2.5 text-[15px]">
-          <Checkbox label={isSeries ? "Only this day" : "One day only"} checked={once} onChange={setOnce} />
-          {isSeries ? "Only this day" : "One day only"}
-        </label>
-      )}
+      <div className="flex gap-6">
+        {(!isSeries || date) && (
+          <label className="flex cursor-pointer items-center gap-2.5 text-[15px]">
+            <Checkbox label={isSeries ? "Only this day" : "One day only"} checked={once} onChange={setOnce} />
+            {isSeries ? "Only this day" : "One day only"}
+          </label>
+        )}
+        <AllDay value={form} onChange={set} />
+      </div>
       {once ? (
         <div className="grid grid-cols-3 gap-4">
           <Field label="Date">
             <input className={fieldClass} type="date" value={onceDate} onChange={(e) => setOnceDate(e.target.value)} />
           </Field>
-          <Field label="Starts at">
-            <input className={fieldClass} type="time" value={form.startTime} onChange={(e) => set({ startTime: e.target.value })} />
-          </Field>
-          <Field label="Ends at">
-            <input className={fieldClass} type="time" value={form.endTime} onChange={(e) => set({ endTime: e.target.value })} />
-          </Field>
+          {!form.isAllDay && <TimeFields value={form} onChange={set} />}
         </div>
       ) : (
         <ScheduleFields value={form} onChange={set} />

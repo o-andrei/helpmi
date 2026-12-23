@@ -11,19 +11,21 @@ interface Props {
   labelOf: (date: string) => string;
   /** The day's number and its buttons. */
   dayHeader: (date: string) => ReactNode;
-  /** An item that is due rather than held at a time. */
+  /** An item without a place in the hours: due that day, or all day. */
   dueItem: (item: CalendarItem) => ReactNode;
   isSelected: (item: CalendarItem) => boolean | undefined;
   onItem: (item: CalendarItem) => void;
   onSlot: (date: string, slot: { startTime: string; endTime: string }) => void;
 }
 
-/** Days with due items on top and events below, placed by time. Only the hours in use are shown. */
+const isTimed = (item: CalendarItem): item is CalendarItem & { kind: "event" } => item.kind === "event" && !item.source.isAllDay;
+
+/** Days with due items and all-day events on top and events below, placed by time. Only the hours in use are shown. */
 export function TimeGrid({ dates, now, itemsOn, labelOf, dayHeader, dueItem, isSelected, onItem, onSlot }: Props) {
   const isDay = dates.length === 1;
   const today = toLocalDate(now);
   const days = dates.map((date) => ({ date, items: itemsOn(date) }));
-  const inUse = hourRange(days.flatMap((day) => day.items.flatMap((item) => (item.kind === "event" ? [item.source] : []))));
+  const inUse = hourRange(days.flatMap((day) => day.items.flatMap((item) => (isTimed(item) ? [item.source] : []))));
   const range = inUse ?? (isDay ? { from: 8, to: 18 } : null);
   const hours = range ? range.to - range.from : 0;
   const perHour = isDay ? hourHeight(hours, 64, 110) : hourHeight(hours);
@@ -47,7 +49,7 @@ export function TimeGrid({ dates, now, itemsOn, labelOf, dayHeader, dueItem, isS
     >
       <div className={`grid grid-rows-subgrid ${rows} bg-canvas text-right text-xs text-muted`}>
         <span className="pt-3 pr-1.5 text-[11px] leading-4 font-semibold text-danger">{nowTop !== null && !isInside && nowLabel}</span>
-        <span className="border-t border-line p-2">Due</span>
+        <span className="border-t border-line p-2">All day</span>
         {range && (
           <div className="relative border-t border-line-strong">
             {Array.from({ length: hours }, (_, i) => i * perHour + 3).map((top, i) =>
@@ -71,14 +73,14 @@ export function TimeGrid({ dates, now, itemsOn, labelOf, dayHeader, dueItem, isS
       </div>
       {days.map(({ date, items }) => {
         const isToday = date === today;
-        const events = items.filter((item) => item.kind === "event");
+        const events = items.filter(isTimed);
         const byId = new Map(events.map((item) => [item.source.id, item]));
         return (
           <div key={date} role="group" aria-label={labelOf(date)} className={`group/day grid min-w-0 grid-cols-1 grid-rows-subgrid border-l border-line ${rows} ${isToday ? "bg-today" : ""}`}>
             <div className="p-2">{dayHeader(date)}</div>
             <ul className={`flex min-h-9 flex-col gap-1 border-t border-line ${isDay ? "p-2" : "p-1"}`}>
               {items
-                .filter((item) => item.kind !== "event")
+                .filter((item) => !isTimed(item))
                 .map((item) => (
                   <li key={item.key}>{dueItem(item)}</li>
                 ))}
