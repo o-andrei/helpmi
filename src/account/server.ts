@@ -15,6 +15,10 @@ export interface Session {
   /** The two-step login still to be passed, if any. */
   factorId: string | null;
 }
+/** Services that can prove who someone is, by the server's name for them. */
+export const PROVIDERS = { google: "Google", github: "GitHub", azure: "Microsoft" } as const;
+export type Provider = keyof typeof PROVIDERS;
+
 interface Keys {
   password_key: string;
   recovery_key: string;
@@ -75,7 +79,7 @@ interface Token {
   access_token: string;
   refresh_token: string;
   expires_in: number;
-  user?: { factors?: { id: string; status: string }[] };
+  user?: { email?: string; factors?: { id: string; status: string }[] };
 }
 const toSession = (token: Token, isComplete = false): Session => ({
   access: token.access_token,
@@ -84,6 +88,18 @@ const toSession = (token: Token, isComplete = false): Session => ({
   expiresAt: Date.now() + (token.expires_in - 60) * 1000,
   factorId: isComplete ? null : (token.user?.factors?.find((f) => f.status === "verified")?.id ?? null),
 });
+
+/** Where the browser starts. It comes back to this computer with a code that only works with the `challenge`'s secret. */
+export const providerUrl = (provider: Provider, challenge: string) =>
+  `${URL_BASE}/auth/v1/authorize?${new URLSearchParams({
+    provider,
+    redirect_to: "http://localhost:__PORT__/auth/callback",
+    code_challenge: challenge,
+    code_challenge_method: "s256",
+    // Lets someone on a shared computer pick their own account.
+    prompt: "select_account",
+    ...(provider === "azure" && { scopes: "email" }),
+  })}`;
 
 /** Talks to the server. It keeps nothing. */
 export function createServer(http: Http) {
@@ -109,6 +125,18 @@ export function createServer(http: Http) {
   return {
     signUp: (email: string, login: string) => call<unknown>("POST", "/auth/v1/signup", null, { email, password: login }),
     signIn: async (email: string, login: string) => toSession(await call<Token>("POST", "/auth/v1/token?grant_type=password", null, { email, password: login })),
+    /** The services that are set up on the server. */
+    providers: async (): Promise<Provider[]> => {
+      const { external } = await call<{ external: Record<string, boolean> }>("GET", "/auth/v1/settings", null);
+      return (Object.keys(PROVIDERS) as Provider[]).filter((provider) => external[provider]);
+    },
+    /** Turns what the browser brought back into a sign-in. */
+    exchange: async (code: string, verifier: string): Promise<{ session: Session; email: string }> => {
+      const token = await call<Token>("POST", "/auth/v1/token?grant_type=pkce", null, { auth_code: code, code_verifier: verifier });
+      const email = token.user?.email;
+      if (!email) throw new Error("This account did not share an email address, which Helpmi needs. Use another way to sign in.");
+      return { session: toSession(token), email };
+    },
     refresh: async (session: Session) => toSession(await call<Token>("POST", "/auth/v1/token?grant_type=refresh_token", null, { refresh_token: session.refresh }), true),
     signOut: (session: Session, scope: "local" | "global" | "others") => call<unknown>("POST", `/auth/v1/logout?scope=${scope}`, session),
     sendReset: (email: string) => call<unknown>("POST", "/auth/v1/recover", null, { email }),

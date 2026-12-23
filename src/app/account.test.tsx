@@ -8,12 +8,14 @@ import { listCourses, saveCourse } from "../db/courses";
 import type { Db } from "../db/db";
 import { getSettings } from "../db/settings";
 import { openTestDb } from "../db/testDb";
+import { openBrowser } from "../ai/browserSignIn";
 import { http } from "../http";
 import { App } from "./App";
 
 let online: ReturnType<typeof fakeServer>;
 vi.mock("../clipboard", () => ({ copyText: vi.fn(async () => {}) }));
 vi.mock("../http", () => ({ http: vi.fn() }));
+vi.mock("../ai/browserSignIn", async (original) => ({ ...(await original<object>()), openBrowser: vi.fn(), cancelSignIn: vi.fn() }));
 vi.mock("../account/server", async (original) => ({ ...(await original<object>()), createServer: () => online.server }));
 vi.mock("../account/crypto", async () => ({ nativeCrypto: (await import("../account/fakes")).fakeCrypto }));
 
@@ -198,4 +200,34 @@ test("signing out can take the data off this computer, and deleting the account 
   await screen.findByRole("button", { name: "Create account" });
   expect(online.users.size).toBe(0);
   expect((await getSettings(db)).account_key).toBeUndefined();
+});
+
+test("continuing with Google asks for a new password first, and on the next computer only for that one", async () => {
+  vi.mocked(openBrowser).mockResolvedValue({ port: 5000, query: `code=${EMAIL}` });
+  await openSettings();
+  await click("Create account");
+  await click("Continue with Google");
+  expect(screen.queryByRole("button", { name: "Continue with Microsoft" })).toBeNull();
+  await type(/^Password \(/, PASSWORD);
+  await type("Password again", PASSWORD);
+  await inDialog("Create account");
+  await user.click(await screen.findByRole("checkbox", { name: "I saved this code" }));
+  await click("Done");
+  await screen.findByText(EMAIL);
+  await click("Sign out of Helpmi");
+  await click("Keep it and sign out");
+  await click("Sign in");
+  await click("Continue with Google");
+  await type("Helpmi password", PASSWORD);
+  await click("Unlock");
+  expect(await screen.findByText(EMAIL)).toBeVisible();
+});
+
+test("a Google sign-in that fails returns to the form with the reason", async () => {
+  vi.mocked(openBrowser).mockRejectedValue("Sign-in was cancelled.");
+  await openSettings();
+  await click("Sign in");
+  await click("Continue with Google");
+  expect(await screen.findByRole("alert")).toHaveTextContent("cancelled");
+  expect(screen.getByLabelText("Email")).toBeVisible();
 });

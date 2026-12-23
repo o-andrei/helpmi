@@ -19,9 +19,10 @@ Download the `.dmg` (Mac) or `.exe` (Windows) from Releases. The app is not sign
 
 ## Accounts and sync
 
-An account is optional. With one, Helpmi syncs when it opens, shortly after each change, and with the **Sync** button or Cmd/Ctrl+S.
+An account is optional. Create one with your email, Google, GitHub or Microsoft. With one, Helpmi syncs when it opens, shortly after each change, and with the **Sync** button or Cmd/Ctrl+S.
 
 - **Only you can read your data.** It is encrypted on your computer before it is sent, with a key that only your password or your recovery code can open. The server never gets either one.
+- **Google, GitHub and Microsoft only prove who you are.** They cannot open your data, so you also choose a Helpmi password and type it once on each new computer.
 - **Save your recovery code.** It is shown once, when you sign up. If you forget your password, you need this code or a computer that is still signed in. Without either, the online copy cannot be opened by anyone. What is on your computers stays there.
 - **The newest change wins.** If two computers changed the same study set, both sets of changes are kept.
 - **Never synced:** API keys, AI sign-ins, the Canvas link, your name and the theme.

@@ -74,6 +74,11 @@ select pg_temp.expect('nor add two-step login', $q$insert into auth.mfa_factors 
 select pg_temp.expect('signing in still works', $q$update auth.users set last_sign_in_at = now() where email = 'a@example.com' returning 'changed'$q$, 'changed');
 set local role authenticated;
 select pg_temp.expect('but it still syncs', 'select count(*) from public.items', '1');
+select set_config('request.jwt.claims', replace(current_setting('request.jwt.claims'), '"password"', '"oauth"'), true);
+select pg_temp.expect('nor with an old Google sign-in', $q$select public.allow_change('password')$q$, '42501');
+select pg_temp.be('a');
+select set_config('request.jwt.claims', replace(current_setting('request.jwt.claims'), '"password"', '"oauth"'), true);
+select pg_temp.expect('a new Google sign-in counts as proof', 'select public.clear_old_key()', '');
 select pg_temp.be('a');
 select pg_temp.expect('a changes the password key', $q$select public.change_keys(repeat('q', 60), repeat('p', 60))$q$, '');
 select pg_temp.expect('only that key changed, and the old one is kept', $q$select left(password_key, 1) || left(recovery_key, 1) || left(old_password_key, 1) from public.accounts$q$, 'qrp');

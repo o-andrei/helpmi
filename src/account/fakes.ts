@@ -111,6 +111,13 @@ export function fakeServer() {
       if (!user.isConfirmed) throw new ServerError("email_not_confirmed", "Confirm your email first. Type the code we sent you.");
       return open(user);
     },
+    providers: async () => ["google", "github"],
+    // The code is the email.
+    exchange: async (email) => {
+      const user = byEmail(email) ?? { email, password: "none", isConfirmed: true, keys: null, online: fakeRemote(), factor: null, nextEmail: null, allowed: null };
+      users.set(email, user);
+      return { session: open(user), email };
+    },
     refresh: async (session) => (find(session), { ...session, expiresAt: Date.now() + 3_600_000 }),
     signOut: async (session, scope) => {
       if (session.expiresAt <= Date.now()) throw fail("bad_jwt");

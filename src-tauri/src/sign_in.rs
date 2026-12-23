@@ -11,7 +11,11 @@ use tauri::{AppHandle, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
 const TIMEOUT: Duration = Duration::from_secs(5 * 60);
-const SERVICES: [&str; 2] = ["https://openrouter.ai/", "https://auth.openai.com/"];
+const SERVICES: [&str; 3] = [
+    "https://openrouter.ai/",
+    "https://auth.openai.com/",
+    "https://byciwvigiakzbxnphuzz.supabase.co/auth/v1/authorize?",
+];
 const PAGE: &str = "<!doctype html><meta charset=utf-8><title>Helpmi</title>\
 <body style='font:17px system-ui;text-align:center;padding-top:20vh'>\
 <h1>Go back to Helpmi</h1><p>You can close this tab.</p>";

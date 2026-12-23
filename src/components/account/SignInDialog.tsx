@@ -1,10 +1,13 @@
 import { useState } from "react";
-import type { Session } from "../../account/server";
+import { PROVIDERS, type Provider, type Session } from "../../account/server";
+import { cancelSignIn, openBrowser } from "../../ai/browserSignIn";
 import { useAccount } from "../../app/account";
-import { Button, Dialog } from "../ui";
+import { useTask } from "../../app/useTask";
+import { Button, Dialog, ErrorText } from "../ui";
+import { Providers } from "./Providers";
 import { AccountForm, CodeField, PasswordField, RecoveryCode, TextField, useProof } from "./parts";
 
-export type SignInStep = "sign up" | "confirm" | "sign in" | "forgot" | "reset" | "erase" | "code";
+export type SignInStep = "sign up" | "confirm" | "sign in" | "forgot" | "reset" | "erase" | "code" | "provider code" | "first password" | "unlock";
 
 const TITLES: Record<SignInStep, string> = {
   "sign up": "Create an account",
@@ -14,11 +17,14 @@ const TITLES: Record<SignInStep, string> = {
   reset: "Choose a new password",
   erase: "Start again without your data",
   code: "Two-step login",
+  "provider code": "Two-step login",
+  "first password": "Create a Helpmi password",
+  unlock: "Unlock your data",
 };
 const Text = ({ children }: { children: string }) => <p className="text-[15px]">{children}</p>;
 
 /** Signing up, signing in and getting back in. `resetEmail` is for someone who is signed in here already. */
-export function SignInDialog({ start, resetEmail, onClose, onSignedIn }: { start: SignInStep; resetEmail?: string; onClose: () => void; onSignedIn: () => void }) {
+export function SignInDialog({ start, resetEmail, onClose: close, onSignedIn }: { start: SignInStep; resetEmail?: string; onClose: () => void; onSignedIn: () => void }) {
   const { account } = useAccount();
   const [step, setStep] = useState(start);
   const [email, setEmail] = useState(resetEmail ?? "");
@@ -29,10 +35,18 @@ export function SignInDialog({ start, resetEmail, onClose, onSignedIn }: { start
   const [appCode, setAppCode] = useState("");
   const [session, setSession] = useState<Session>();
   const [newCode, setNewCode] = useState("");
+  const [waitingFor, setWaitingFor] = useState<Provider>();
+  const { error, run } = useTask();
   const proof = useProof();
+  const onClose = () => {
+    if (waitingFor) void cancelSignIn();
+    if (session) void account.abandon(session);
+    close();
+  };
 
   const go = (next: SignInStep) => {
     if (next !== "erase") setEmailCode("");
+    if (next === "reset") setPassword("");
     setStep(next);
   };
   /** The emailed code works once, so what it opened is kept for another try. */
@@ -41,6 +55,23 @@ export function SignInDialog({ start, resetEmail, onClose, onSignedIn }: { start
     setSession(opened);
     return opened;
   };
+  const goOn = async (opened: Session) => {
+    setSession(opened);
+    setPassword("");
+    setAgain("");
+    go(opened.factorId ? "provider code" : (await account.hasKeys(opened)) ? "unlock" : "first password");
+  };
+  const continueWith = (provider: Provider) =>
+    run(async () => {
+      setWaitingFor(provider);
+      try {
+        const opened = await account.signInWith(provider, openBrowser);
+        setEmail(opened.email);
+        await goOn(opened.session);
+      } finally {
+        setWaitingFor(undefined);
+      }
+    });
   const finish = (code: string | null) => {
     if (code) setNewCode(code);
     else onSignedIn();
@@ -62,8 +93,60 @@ export function SignInDialog({ start, resetEmail, onClose, onSignedIn }: { start
   const emailField = <TextField label="Email" type="email" autoComplete="email" value={email} onChange={setEmail} />;
 
   if (newCode) return <RecoveryCode code={newCode} onDone={onSignedIn} />;
+  if (waitingFor)
+    return (
+      <Dialog title={`Continue with ${PROVIDERS[waitingFor]}`} onClose={onClose}>
+        <p role="status" className="text-[15px]">
+          Finish signing in in your browser…
+        </p>
+        <div className="mt-6 flex justify-end">
+          <Button onClick={() => void cancelSignIn()}>Cancel</Button>
+        </div>
+      </Dialog>
+    );
   return (
     <Dialog title={TITLES[step]} onClose={onClose}>
+      {(step === "sign up" || step === "sign in") && (
+        <>
+          <Providers onChoose={continueWith} />
+          <ErrorText>{error}</ErrorText>
+        </>
+      )}
+      {step === "provider code" && session && (
+        <AccountForm key={step} action="Continue" onCancel={onClose} onSubmit={async () => goOn(await account.passTwoStep(session, appCode))}>
+          <CodeField label="Code from your authenticator app" value={appCode} onChange={setAppCode} />
+        </AccountForm>
+      )}
+      {step === "first password" && session && (
+        <AccountForm
+          key={step}
+          action="Create account"
+          onCancel={onClose}
+          onSubmit={async () => {
+            checkAgain();
+            setNewCode(await account.choosePassword(session, email, password));
+          }}
+        >
+          <Text>{`You are signed in as ${email}. This password locks your study data, so nobody else can read it. You type it once on each new computer.`}</Text>
+          <PasswordField label="Password (at least 12 characters)" isNew value={password} onChange={setPassword} />
+          <PasswordField label="Password again" isNew value={again} onChange={setAgain} />
+        </AccountForm>
+      )}
+      {step === "unlock" && session && (
+        <AccountForm
+          key={step}
+          action="Unlock"
+          onCancel={onClose}
+          aside={link("Forgot password", "reset")}
+          onSubmit={async () => {
+            await account.unlock(session, email, password);
+            onSignedIn();
+          }}
+        >
+          <Text>{`You are signed in as ${email}. Type your Helpmi password to open your data on this computer.`}</Text>
+          <PasswordField label="Helpmi password" value={password} onChange={setPassword} />
+        </AccountForm>
+      )}
       {step === "sign up" && (
         <AccountForm
           key={step}

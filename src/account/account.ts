@@ -1,8 +1,9 @@
+import { type Browser, createPkce } from "../ai/browserSignIn";
 import type { Db } from "../db/db";
 import { getSettings, saveSettings } from "../db/settings";
 import type { Crypto } from "./crypto";
 import { forgetSync, removeLocalData, type SyncOutcome, syncData } from "./engine";
-import { type Server, ServerError, type Session, SignedOutError } from "./server";
+import { type Provider, providerUrl, type Server, ServerError, type Session, SignedOutError } from "./server";
 
 /** The password was right, and the account also wants a code from the authenticator app. */
 export class NeedsCodeError extends Error {
@@ -95,13 +96,26 @@ export function createAccount(db: Db, server: Server, crypto: Crypto) {
     const next = await crypto.passwordKeys(email, password, key);
     await server.changeKeys(session, { new_password_key: next.passwordKey, kept_password_key: kept });
     await server.allowChange(session, "password");
+    await sendLogin(session, next.login);
+    await server.clearOldKey(session);
+  }
+  async function sendLogin(session: Session, login: string): Promise<void> {
     try {
-      await server.updateUser(session, { password: next.login });
+      await server.updateUser(session, { password: login });
     } catch (e) {
       // Already the same after a try that stopped halfway.
       if (!(e instanceof ServerError && e.code === "same_password")) throw e;
     }
-    await server.clearOldKey(session);
+  }
+
+  /** Gives a new account its keys, and answers with its recovery code. */
+  async function createKeys(session: Session, email: string, password: string): Promise<string> {
+    const key = await crypto.newKey();
+    const { passwordKey } = await crypto.passwordKeys(email, password, key);
+    const recovery = await crypto.recovery(key);
+    await server.createKeys(session, passwordKey, recovery.recoveryKey);
+    await start(email, session, key);
+    return recovery.code;
   }
 
   const account = {
@@ -121,14 +135,7 @@ export function createAccount(db: Db, server: Server, crypto: Crypto) {
       const email = clean(address);
       const session = await enter(email, password, code);
       const keys = await server.keys(session);
-      if (!keys) {
-        const key = await crypto.newKey();
-        const { passwordKey } = await crypto.passwordKeys(email, password, key);
-        const recovery = await crypto.recovery(key);
-        await server.createKeys(session, passwordKey, recovery.recoveryKey);
-        await start(email, session, key);
-        return { recoveryCode: recovery.code };
-      }
+      if (!keys) return { recoveryCode: await createKeys(session, email, password) };
       const key = await crypto.open(email, password, [keys.password_key, ...(keys.old_password_key ? [keys.old_password_key] : [])]);
       if (keys.old_password_key) {
         // A password change stopped halfway. This password works, so make its key the only one.
@@ -138,6 +145,46 @@ export function createAccount(db: Db, server: Server, crypto: Crypto) {
       }
       await start(email, session, key);
       return { recoveryCode: null };
+    },
+
+    providers: () => server.providers(),
+    /** Proves who someone is through the browser. It cannot open the data, so `choosePassword` or `unlock` comes next. */
+    signInWith: async (provider: Provider, browser: Browser): Promise<{ session: Session; email: string }> => {
+      const { verifier, challenge } = await createPkce();
+      const { query } = await browser(providerUrl(provider, challenge));
+      const code = new URLSearchParams(query).get("code");
+      if (!code) throw new Error("The sign-in was not completed. Try again.");
+      const { session, email } = await server.exchange(code, verifier);
+      return { session, email: clean(email) };
+    },
+    hasKeys: async (session: Session) => (await server.keys(session)) !== null,
+    /** The first time: this password locks the data, and also works with the email from now on. */
+    choosePassword: async (session: Session, email: string, password: string): Promise<string> => {
+      const problem = passwordProblem(password, email);
+      if (problem) throw new Error(problem);
+      await sendLogin(session, await crypto.login(email, password));
+      return createKeys(session, email, password);
+    },
+    /** On another computer: the password opens the data, without being sent. */
+    unlock: async (session: Session, email: string, password: string): Promise<void> => {
+      const keys = await server.keys(session);
+      if (!keys) throw new SignedOutError();
+      const { password_key: newest, old_password_key: old } = keys;
+      if (old) {
+        // A password change stopped halfway, and only the server knows which password it has. Make it this one.
+        const [key, other] = await crypto.open(email, password, [newest]).then(
+          (key) => [key, old],
+          async () => [await crypto.open(email, password, [old]), newest],
+        );
+        await setPassword(session, email, password, key, other);
+        await start(email, session, key);
+      } else await start(email, session, await crypto.open(email, password, [newest]));
+    },
+    /** Ends a sign-in that was not finished, unless this computer already uses it. */
+    abandon: async (session: Session): Promise<void> => {
+      const { account_session: saved } = await getSettings(db);
+      if (saved && (JSON.parse(saved) as Session).access === session.access) return;
+      await end(session).catch(() => {});
     },
 
     /** False when the server could not be told, so the session lives on there. This computer forgets it either way. */

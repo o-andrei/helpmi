@@ -215,3 +215,64 @@ test("server errors are put in plain words and never repeat what was sent", asyn
   await expect(answer(500, { message: "secret detail" }).sendReset(EMAIL)).rejects.toThrow("The sync server could not do this (500). Try again later.");
   await expect(createServer(() => Promise.reject(new Error("dns secret"))).sendReset(EMAIL)).rejects.toThrow("Check your internet connection.");
 });
+
+const throughBrowser = async (url: string) => {
+  expect(url).toMatch(/authorize\?provider=google&redirect_to=http%3A%2F%2Flocalhost%3A__PORT__%2Fauth%2Fcallback&code_challenge=.{43}&/);
+  return { port: 5000, query: `code=${encodeURIComponent("kim@example.com")}` };
+};
+
+test("a Google sign-in makes an account whose data only the chosen password opens", async () => {
+  const { session, email } = await mac.signInWith("google", throughBrowser);
+  expect(await mac.hasKeys(session)).toBe(false);
+  await expect(mac.choosePassword(session, email, "short")).rejects.toThrow("12 characters");
+  expect(await mac.choosePassword(session, email, PASSWORD)).toBeTruthy();
+  await saveCourse(macDb, { name: "Pottery", code: "ART 150", color: "#000" });
+  await mac.sync();
+
+  const again = await pc.signInWith("google", throughBrowser);
+  expect(await pc.hasKeys(again.session)).toBe(true);
+  await expect(pc.unlock(again.session, again.email, "wrong password here")).rejects.toThrow();
+  expect(await pc.sync()).toBeNull();
+  await pc.unlock(again.session, again.email, PASSWORD);
+  await pc.sync();
+  expect(await names(pcDb)).toContain("Pottery");
+  // The same password also works with the email, so every setting that asks for it works too.
+  await mac.changePassword(PASSWORD, NEXT);
+  await pc.signIn("kim@example.com", NEXT);
+});
+
+test("a Google sign-in to an existing email account asks for its password, or for the recovery code", async () => {
+  const throughGoogle = async () => ({ port: 5000, query: `code=${EMAIL}` });
+  const { session, email } = await pc.signInWith("google", throughGoogle);
+  await pc.finishReset(email, session, NEXT, recoveryCode);
+  await pc.sync();
+  expect(await names(pcDb)).toEqual(["Biology"]);
+  await expect(mac.sync()).rejects.toThrow(SignedOutError);
+});
+
+test("a halfway password change is finished by unlocking with either password", async () => {
+  for (const password of [PASSWORD, NEXT]) {
+    const update = vi.spyOn(online.server, "updateUser").mockRejectedValueOnce(new Error("offline"));
+    await expect(mac.changePassword(PASSWORD, NEXT)).rejects.toThrow("offline");
+    update.mockRestore();
+    const { session, email } = await pc.signInWith("google", async () => ({ port: 5000, query: `code=${EMAIL}` }));
+    await pc.unlock(session, email, password);
+    expect([...online.users.values()][0].keys?.old_password_key).toBeNull();
+    await mac.signIn(EMAIL, password);
+  }
+});
+
+test("a sign-in that is refused in the browser says so, and an unfinished one is ended", async () => {
+  await expect(pc.signInWith("google", async () => ({ port: 5000, query: "error=access_denied" }))).rejects.toThrow("not completed");
+  const { session } = await pc.signInWith("google", throughBrowser);
+  await pc.abandon(session);
+  expect(online.sessions.size).toBe(1);
+});
+
+test("cancelling a reset that stopped halfway leaves this computer signed in", async () => {
+  const session = await mac.checkReset(EMAIL, "123456");
+  vi.spyOn(online.server, "updateUser").mockRejectedValueOnce(new Error("offline"));
+  await expect(mac.finishReset(EMAIL, session, NEXT, "")).rejects.toThrow("offline");
+  await mac.abandon(session);
+  await expect(mac.sync()).resolves.toBeTruthy();
+});
