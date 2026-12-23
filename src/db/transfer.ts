@@ -12,6 +12,7 @@ const TABLES = {
   exams: ["course_id", "name", "exam_date"],
   exam_materials: ["exam_id", "bucket", "name", "text"],
   study_sets: ["content"],
+  study_reviews: ["exam_id", "item_id", "due", "state", "right_count", "wrong_count"],
   recurring_events: ["course_id", "title", "days", "start_time", "end_time", "start_date", "end_date", "skipped_dates", "notes"],
 };
 type Table = keyof typeof TABLES;

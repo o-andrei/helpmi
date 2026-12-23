@@ -11,6 +11,7 @@ pub fn run() {
         (3, "drop terms", include_str!("../migrations/0003_drop_terms.sql")),
         (4, "skipped dates", include_str!("../migrations/0004_skipped_dates.sql")),
         (5, "event notes", include_str!("../migrations/0005_event_notes.sql")),
+        (6, "reviews", include_str!("../migrations/0006_reviews.sql")),
     ]
     .into_iter()
     .map(|(version, description, sql)| Migration {

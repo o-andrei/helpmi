@@ -46,7 +46,7 @@ function orderFor(question: Question, random: Random): number[] {
   const all = Array.from({ length: count }, (_, i) => i);
   const order = shuffled(all, random);
   // Showing items in the right order would give the answer away.
-  return question.type === "order" && order.every((v, i) => v === i) ? order.reverse() : order;
+  return (question.type === "order" || question.type === "match") && order.every((v, i) => v === i) ? order.reverse() : order;
 }
 
 export function emptyResponse(question: Question): Response {

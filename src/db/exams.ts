@@ -1,5 +1,12 @@
-import type { Material, StudySet } from "../ai/studySet";
+import { readSet } from "../study/read";
+import { EMPTY_SET, type StudySet } from "../study/types";
 import type { Db } from "./db";
+
+export interface Material {
+  bucket: "lecture" | "practice";
+  name: string;
+  text: string;
+}
 
 export interface ExamInput {
   name: string;
@@ -10,8 +17,9 @@ export interface ExamInput {
 export interface Exam extends ExamInput {
   id: string;
   sources: number;
-  /** Null until a study set exists. */
-  flashcards: number | null;
+  questions: number;
+  lessons: number;
+  flashcards: number;
 }
 
 /** Soonest first, undated last. */
@@ -19,8 +27,11 @@ export function listExams(db: Db): Promise<Exam[]> {
   return db.select<Exam>(`
     SELECT e.id, e.name, c.id AS courseId, e.exam_date AS examDate,
            (SELECT COUNT(*) FROM exam_materials m WHERE m.exam_id = e.id AND m.deleted_at IS NULL) AS sources,
-           (SELECT json_array_length(s.content, '$.flashcards') FROM study_sets s WHERE s.id = e.id) AS flashcards
+           COALESCE(json_array_length(s.content, '$.questions'), 0) AS questions,
+           COALESCE(json_array_length(s.content, '$.lessons'), 0) AS lessons,
+           COALESCE(json_array_length(s.content, '$.flashcards'), 0) AS flashcards
     FROM exams e LEFT JOIN courses c ON c.id = e.course_id AND c.deleted_at IS NULL
+         LEFT JOIN study_sets s ON s.id = e.id AND s.deleted_at IS NULL
     WHERE e.deleted_at IS NULL
     ORDER BY e.exam_date IS NULL, e.exam_date, e.name`);
 }
@@ -62,16 +73,20 @@ export async function deleteMaterial(db: Db, id: string): Promise<void> {
   await db.execute("UPDATE exam_materials SET deleted_at = ?, updated_at = ? WHERE id = ?", [now, now, id]);
 }
 
-export async function getStudySet(db: Db, examId: string): Promise<StudySet | null> {
+/** Empty when nothing was added yet. */
+export async function getStudySet(db: Db, examId: string): Promise<StudySet> {
   const [row] = await db.select<{ content: string }>("SELECT content FROM study_sets WHERE id = ? AND deleted_at IS NULL", [examId]);
-  return row ? (JSON.parse(row.content) as StudySet) : null;
+  return row ? readSet(JSON.parse(row.content), { isStored: true }).set : EMPTY_SET;
 }
 
-/** Replaces the exam's previous study set. */
-export async function saveStudySet(db: Db, examId: string, set: StudySet): Promise<void> {
+async function saveStudySet(db: Db, examId: string, set: StudySet): Promise<void> {
   await db.execute(
     `INSERT INTO study_sets (id, content, updated_at) VALUES (?, ?, ?)
      ON CONFLICT (id) DO UPDATE SET content = excluded.content, updated_at = excluded.updated_at, deleted_at = NULL`,
     [examId, JSON.stringify(set), new Date().toISOString()],
   );
+}
+/** Changes what is stored now, which may be newer than what is on screen. */
+export async function updateStudySet(db: Db, examId: string, change: (set: StudySet) => StudySet): Promise<void> {
+  await saveStudySet(db, examId, change(await getStudySet(db, examId)));
 }

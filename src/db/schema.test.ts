@@ -8,7 +8,7 @@ const insert = (cols: string, values: string) =>
 test("creates every table", async () => {
   const db = await openTestDb();
   const rows = await db.select<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name");
-  expect(rows.map((r) => r.name)).toEqual(["assignments", "courses", "exam_materials", "exams", "recurring_events", "settings", "study_sessions", "study_sets"]);
+  expect(rows.map((r) => r.name)).toEqual(["assignments", "courses", "exam_materials", "exams", "recurring_events", "settings", "study_reviews", "study_sessions", "study_sets"]);
 });
 test("rejects an unknown status", async () => {
   const db = await openTestDb();

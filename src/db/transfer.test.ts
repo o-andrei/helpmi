@@ -5,13 +5,14 @@ import { deleteAssignment, listAssignments, saveAssignment } from "./assignments
 import { listCourses, saveCourse } from "./courses";
 import type { Db } from "./db";
 import { saveEvent } from "./events";
-import { addMaterial, saveExam, saveStudySet } from "./exams";
+import { addMaterial, saveExam, updateStudySet } from "./exams";
+import { recordReview } from "./reviews";
 import { logSession } from "./sessions";
 import { getSettings, setSetting } from "./settings";
 import { openTestDb } from "./testDb";
 import { exportData, importData } from "./transfer";
 
-const TABLES = ["courses", "assignments", "study_sessions", "exams", "exam_materials", "study_sets", "recurring_events"];
+const TABLES = ["courses", "assignments", "study_sessions", "exams", "exam_materials", "study_sets", "study_reviews", "recurring_events"];
 const dump = async (db: Db) => Promise.all(TABLES.map((t) => db.select(`SELECT * FROM ${t} ORDER BY id`)));
 const draft = { externalId: "event-assignment-1", title: "HW", description: "", dueAt: null, courseHint: null, weight: null };
 const plain = { courseId: null, description: "", dueAt: null, weight: 2.5 };
@@ -26,7 +27,8 @@ beforeEach(async () => {
   await logSession(mac, { date: "2026-01-05", courseId, minutes: 5, learned: "x", practiced: "y" });
   const exam = await saveExam(mac, { name: "Mid", courseId, examDate: null });
   await addMaterial(mac, exam, { bucket: "lecture", name: "a", text: "b" });
-  await saveStudySet(mac, exam, { flashcards: [{ front: "a", back: "b" }], notes: [], questions: [], conceptMap: null, walkthrough: null });
+  await updateStudySet(mac, exam, (set) => ({ ...set, flashcards: [{ id: "c1", front: "a", back: "b" }] }));
+  await recordReview(mac, exam, "c1", "good", new Date());
   await saveEvent(mac, { courseId, title: "L", days: [1], startTime: "10:00", endTime: "11:00", startDate: "2026-01-05", endDate: "2026-02-05" });
 });
 
