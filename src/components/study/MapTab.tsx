@@ -22,7 +22,8 @@ type DrawingProps = { map: ConceptMap; selected: string; onSelect: (id: string) 
 function Drawing({ map, selected, onSelect, nameOf, toneOfIdea }: DrawingProps) {
   const { center, branches, height } = useMemo(() => layOut(map), [map]);
   if (!center) return null;
-  const middle = height / 2;
+  // On a tall map the main idea stays near the top, where it is seen first.
+  const middle = Math.min(height / 2, 200);
   const onSide = (side: "left" | "right", x: number) => (side === "left" ? x : 100 - x);
   const places = new Map(branches.flatMap((b) => b.ideas.map(({ idea, top }) => [idea.id, { x: onSide(b.side, BRACKET), y: top + CARD_HEIGHT / 2, side: b.side }] as const)));
   const curve = (x1: number, y1: number, x2: number, y2: number, bend: number) => `M${x1} ${y1}C${bend} ${y1} ${bend} ${y2} ${x2} ${y2}`;

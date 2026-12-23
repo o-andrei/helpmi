@@ -1,6 +1,6 @@
 import type { ConceptMap, Idea } from "./types";
 
-export const CARD_HEIGHT = 56;
+export const CARD_HEIGHT = 48;
 const GAP = 8;
 const HEADING = 28;
 const BETWEEN = 24;

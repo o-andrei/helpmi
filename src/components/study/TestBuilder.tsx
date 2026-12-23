@@ -7,11 +7,11 @@ import { TYPE_LABELS } from "./AskAi";
 import { Rich } from "./Rich";
 
 const KEY = "helpmi-test";
-/** The last test's settings. Topics belong to one set, so they start fresh. */
+/** The last test's settings, except what it left out, which would be easy to miss the next time. */
 function lastSettings(): TestSettings {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<TestSettings>;
-    return { ...DEFAULT_SETTINGS, ...saved, without: { ...DEFAULT_SETTINGS.without, ...saved.without, topics: [] } };
+    return { ...DEFAULT_SETTINGS, ...saved, from: DEFAULT_SETTINGS.from, without: DEFAULT_SETTINGS.without };
   } catch {
     return DEFAULT_SETTINGS;
   }
