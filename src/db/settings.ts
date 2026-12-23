@@ -1,6 +1,6 @@
 import type { Db } from "./db";
 
-export type SettingKey = "name" | "theme" | "canvas_ics_url" | "last_synced_at" | "ai_api_key" | "ai_base_url" | "ai_model" | "chatgpt_session" | "chatgpt_host_id";
+export type SettingKey = "name" | "theme" | "canvas_ics_url" | "last_synced_at" | "ai_api_key" | "ai_base_url" | "ai_model" | "chatgpt_session" | "chatgpt_host_id" | "old_secrets_cleared";
 
 /** The Canvas link counts, because anyone who has it can read the calendar. */
 const SECRETS: SettingKey[] = ["ai_api_key", "canvas_ics_url", "chatgpt_session"];
@@ -37,11 +37,15 @@ export function setSetting(db: Db, key: SettingKey, value: string): Promise<void
   return saveSettings(db, { [key]: value });
 }
 
-/** Older versions kept secrets as plain text. Rewriting the file also clears the old text from its unused space. */
+/** Older versions kept secrets as plain text. */
 export async function sealOldSecrets(db: Db): Promise<void> {
   const rows = await db.select<{ key: SettingKey; value: string }>("SELECT key, value FROM settings");
-  const old = rows.filter((row) => isOpen(row.key, row.value));
-  if (!old.length) return;
-  await saveSettings(db, Object.fromEntries(old.map((row) => [row.key, row.value])));
+  for (const { key, value } of rows.filter((row) => isOpen(row.key, row.value))) {
+    // Only if it is still the same, so a key typed in the meantime is not undone.
+    await db.execute("UPDATE settings SET value = ? WHERE key = ? AND value = ?", [SEALED + (await db.seal(key, value)), key, value]);
+  }
+  // Rewriting the file clears the old text from its unused space. Noted only once it worked, so it is tried until then.
+  if (rows.some((row) => row.key === "old_secrets_cleared")) return;
   await db.execute("VACUUM");
+  await saveSettings(db, { old_secrets_cleared: "yes" });
 }

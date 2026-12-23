@@ -29,7 +29,7 @@ test("secrets from an older version are encrypted once", async () => {
   expect(once).not.toContain("sk-old");
   await sealOldSecrets(db);
   expect(await stored(db)).toBe(once);
-  expect(await getSettings(db)).toEqual({ ai_api_key: "sk-old", ai_model: "m", canvas_ics_url: "" });
+  expect(await getSettings(db)).toEqual({ ai_api_key: "sk-old", ai_model: "m", canvas_ics_url: "", old_secrets_cleared: "yes" });
 });
 test("a secret that cannot be opened counts as missing, and is kept", async () => {
   const db = await openTestDb();
@@ -42,4 +42,31 @@ test("a secret is never saved as plain text when it cannot be encrypted", async 
   const db = await openTestDb();
   await expect(saveSettings({ ...db, seal: () => Promise.reject(new Error("locked")) }, { ai_api_key: "sk-1" })).rejects.toThrow("locked");
   expect(await getSettings(db)).toEqual({});
+});
+test("a key typed while old secrets are being encrypted is kept", async () => {
+  const db = await openTestDb();
+  await db.execute("INSERT INTO settings (key, value) VALUES ('ai_api_key', 'sk-old')");
+  let isFirst = true;
+  const seal = async (name: string, text: string) => {
+    if (isFirst) {
+      isFirst = false;
+      await saveSettings(db, { ai_api_key: "sk-new" });
+    }
+    return db.seal(name, text);
+  };
+  await sealOldSecrets({ ...db, seal });
+  expect(await getSettings(db)).toMatchObject({ ai_api_key: "sk-new" });
+});
+test("clearing old text is tried again after it fails", async () => {
+  const db = await openTestDb();
+  await db.execute("INSERT INTO settings (key, value) VALUES ('ai_api_key', 'sk-old')");
+  let vacuums = 0;
+  const execute = async (sql: string, args?: unknown[]) => {
+    if (sql === "VACUUM" && ++vacuums === 1) throw new Error("busy");
+    return db.execute(sql, args);
+  };
+  await expect(sealOldSecrets({ ...db, execute })).rejects.toThrow("busy");
+  await sealOldSecrets({ ...db, execute });
+  await sealOldSecrets({ ...db, execute });
+  expect(vacuums).toBe(2);
 });
