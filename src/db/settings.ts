@@ -1,9 +1,9 @@
 import type { Db } from "./db";
 
-export type SettingKey = "name" | "theme" | "canvas_ics_url" | "last_synced_at" | "ai_api_key" | "ai_base_url" | "ai_model" | "chatgpt_session" | "chatgpt_host_id" | "old_secrets_cleared";
+export type SettingKey = "name" | "theme" | "canvas_ics_url" | "last_synced_at" | "ai_api_key" | "ai_base_url" | "ai_model" | "chatgpt_session" | "chatgpt_host_id" | "old_secrets_cleared" | "account_email" | "account_session" | "account_key" | "account_synced_at" | "sync_cursor";
 
 /** The Canvas link counts, because anyone who has it can read the calendar. */
-const SECRETS: SettingKey[] = ["ai_api_key", "canvas_ics_url", "chatgpt_session"];
+const SECRETS: SettingKey[] = ["ai_api_key", "canvas_ics_url", "chatgpt_session", "account_session"];
 const SEALED = "sealed:";
 const isOpen = (key: SettingKey, value: string) => SECRETS.includes(key) && value !== "" && !value.startsWith(SEALED);
 

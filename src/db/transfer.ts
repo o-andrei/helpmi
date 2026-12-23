@@ -5,7 +5,7 @@ import { getSettings, type SettingKey, setSetting } from "./settings";
 const VERSION = 1;
 
 /** Parents before the tables that refer to them. */
-const TABLES = {
+export const TABLES = {
   courses: ["name", "code", "color"],
   assignments: ["course_id", "title", "description", "due_at", "weight", "status", "source", "external_id"],
   study_sessions: ["date", "course_id", "minutes", "note", "practiced"],
@@ -15,9 +15,9 @@ const TABLES = {
   study_reviews: ["exam_id", "item_id", "due", "state", "right_count", "wrong_count"],
   recurring_events: ["course_id", "title", "days", "start_time", "end_time", "start_date", "end_date", "skipped_dates", "notes"],
 };
-type Table = keyof typeof TABLES;
-type Row = Record<string, unknown> & { id: string; updated_at: string };
-const TABLE_NAMES = Object.keys(TABLES) as Table[];
+export type Table = keyof typeof TABLES;
+export type Row = Record<string, unknown> & { id: string; updated_at: string };
+export const TABLE_NAMES = Object.keys(TABLES) as Table[];
 
 // An allow-list. The AI address is left out on purpose: a tampered file could use it to collect the user's key.
 const PORTABLE_SETTINGS: SettingKey[] = ["name", "theme"];
@@ -91,10 +91,13 @@ export async function importData(db: Db, text: string, mode: "merge" | "replace"
     );
     changed += written.length;
   }
-  // Remove other rows only after the new ones are safely in, children first.
+  // Remove other rows only after the new ones are safely in. They are marked, so other signed-in computers remove them too.
   if (mode === "replace") {
-    for (const table of [...TABLE_NAMES].reverse()) {
-      await db.execute(`DELETE FROM ${table} WHERE id NOT IN (SELECT value FROM json_each(?))`, [
+    const now = new Date().toISOString();
+    for (const table of TABLE_NAMES) {
+      await db.execute(`UPDATE ${table} SET deleted_at = ?, updated_at = ? WHERE deleted_at IS NULL AND id NOT IN (SELECT value FROM json_each(?))`, [
+        now,
+        now,
         JSON.stringify(tables[table].map((row) => row.id)),
       ]);
     }
