@@ -68,7 +68,7 @@ interface FakeUser {
   online: ReturnType<typeof fakeRemote>;
   factor: { id: string; status: string } | null;
   nextEmail: string | null;
-  isAllowed: boolean;
+  allowed: string | null;
 }
 
 /** Keeps accounts in memory with the same rules as the real server. Every emailed or authenticator code is 123456. */
@@ -93,12 +93,16 @@ export function fakeServer() {
     return found.user;
   };
   const byEmail = (email: string) => [...users.values()].find((u) => u.email === email);
+  const usePermit = (user: FakeUser, action: string) => {
+    if (user.keys && user.allowed !== action) throw fail("42501");
+    user.allowed = null;
+  };
   const checkCode = (code: string) => {
     if (code !== "123456") throw new ServerError("otp_expired", "This code is wrong or too old.");
   };
   const server: Server = {
     signUp: async (email, password) => {
-      if (!byEmail(email)) users.set(email, { email, password, isConfirmed: false, keys: null, online: fakeRemote(), factor: null, nextEmail: null, isAllowed: false });
+      if (!byEmail(email)) users.set(email, { email, password, isConfirmed: false, keys: null, online: fakeRemote(), factor: null, nextEmail: null, allowed: null });
       return null;
     },
     signIn: async (email, password) => {
@@ -107,8 +111,9 @@ export function fakeServer() {
       if (!user.isConfirmed) throw new ServerError("email_not_confirmed", "Confirm your email first. Type the code we sent you.");
       return open(user);
     },
-    refresh: async (session) => (find(session), session),
+    refresh: async (session) => (find(session), { ...session, expiresAt: Date.now() + 3_600_000 }),
     signOut: async (session, scope) => {
+      if (session.expiresAt <= Date.now()) throw fail("bad_jwt");
       const { user } = find(session);
       for (const [id, s] of sessions) if (s.user === user && (scope === "global" || (id === session.access) === (scope === "local"))) sessions.delete(id);
       return null;
@@ -129,7 +134,7 @@ export function fakeServer() {
     },
     updateUser: async (session, values) => {
       const user = complete(session);
-      if (user.keys && !user.isAllowed) throw fail("42501");
+      usePermit(user, values.password ? "password" : "email");
       if (values.email) user.nextEmail = values.email;
       if (values.password) {
         user.password = values.password;
@@ -139,7 +144,7 @@ export function fakeServer() {
     },
     startTwoStep: async (session) => {
       const user = complete(session);
-      if (user.keys && !user.isAllowed) throw fail("42501");
+      usePermit(user, "two-step");
       user.factor = { id: "f1", status: "unverified" };
       return { id: "f1", totp: { qr_code: "<svg xmlns='http://www.w3.org/2000/svg'/>", secret: "SECRET" } };
     },
@@ -151,7 +156,9 @@ export function fakeServer() {
       return open(user, true);
     },
     removeTwoStep: async (session) => {
-      complete(session).factor = null;
+      const user = complete(session);
+      if (user.factor?.status === "verified") usePermit(user, "two-step");
+      user.factor = null;
       return null;
     },
     keys: async (session) => complete(session).keys,
@@ -169,8 +176,10 @@ export function fakeServer() {
         };
       return null;
     },
-    allowChanges: async (session) => {
-      complete(session).isAllowed = true;
+    allowChange: async (session, action) => {
+      const user = complete(session);
+      user.allowed = action;
+      for (const [id, s] of sessions) if (s.user === user && id !== session.access) sessions.delete(id);
       return null;
     },
     clearOldKey: async (session) => {

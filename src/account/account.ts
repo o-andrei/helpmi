@@ -80,18 +80,21 @@ export function createAccount(db: Db, server: Server, crypto: Crypto) {
     await saveSettings(db, { account_email: email, account_session: JSON.stringify(session), account_key: key });
   }
 
+  /** The server only ends a session that has not run out, so an old one is renewed first. */
+  const end = async (session: Session) => server.signOut(session.expiresAt > Date.now() ? session : await server.refresh(session), "local");
+
   /** Keeps the new sign-in in place of the one this computer had. */
   async function replaceSession(session: Session): Promise<void> {
     const { session: old } = await load();
     await keep(session);
-    await server.signOut(old, "local").catch(() => {});
+    await end(old).catch(() => {});
   }
 
   /** `kept` opens with the password that works until the new one is accepted. */
   async function setPassword(session: Session, email: string, password: string, key: string, kept: string): Promise<void> {
     const next = await crypto.passwordKeys(email, password, key);
     await server.changeKeys(session, { new_password_key: next.passwordKey, kept_password_key: kept });
-    await server.allowChanges(session);
+    await server.allowChange(session, "password");
     try {
       await server.updateUser(session, { password: next.login });
     } catch (e) {
@@ -137,11 +140,16 @@ export function createAccount(db: Db, server: Server, crypto: Crypto) {
       return { recoveryCode: null };
     },
 
-    signOut: async (removeData: boolean) => {
+    /** False when the server could not be told, so the session lives on there. This computer forgets it either way. */
+    signOut: async (removeData: boolean): Promise<boolean> => {
       const { session } = await load();
-      await server.signOut(session, "local").catch(() => {});
+      const isEnded = await end(session).then(
+        () => true,
+        (e: unknown) => e instanceof SignedOutError,
+      );
       await forget();
       if (removeData) await removeLocalData(db);
+      return isEnded;
     },
     /** Also ends the sign-in on this computer. */
     signOutEverywhere: async () => {
@@ -166,9 +174,9 @@ export function createAccount(db: Db, server: Server, crypto: Crypto) {
       const saved = await getSettings(db);
       const isHere = saved.account_email === email && saved.account_key;
       const key = isHere ? isHere : await crypto.recover(recoveryCode, keys.recovery_key);
-      await setPassword(session, email, password, key, keys.password_key);
       if (isHere) await keep(session);
-      else await start(email, session, key);
+      await setPassword(session, email, password, key, keys.password_key);
+      if (!isHere) await start(email, session, key);
     },
     passTwoStep: (session: Session, code: string) => (session.factorId ? server.passTwoStep(session, session.factorId, code.trim()) : Promise.resolve(session)),
     /** For someone who has neither the password nor the recovery code. */
@@ -183,8 +191,8 @@ export function createAccount(db: Db, server: Server, crypto: Crypto) {
       if (problem) throw new Error(problem);
       const session = await enter(email, password, code);
       const kept = await crypto.passwordKeys(email, password, key);
-      await setPassword(session, email, next, key, kept.passwordKey);
       await replaceSession(session);
+      await setPassword(session, email, next, key, kept.passwordKey);
     },
     newRecoveryCode: async (password: string, code = ""): Promise<string> => {
       const { email, key } = await load();
@@ -197,9 +205,9 @@ export function createAccount(db: Db, server: Server, crypto: Crypto) {
     sendEmailChange: async (password: string, next: string, code = "") => {
       const { email } = await load();
       const session = await enter(email, password, code);
-      await server.allowChanges(session);
-      await server.updateUser(session, { email: clean(next) });
       await replaceSession(session);
+      await server.allowChange(session, "email");
+      await server.updateUser(session, { email: clean(next) });
     },
     /** The email is part of what locks the data key, so the password is needed to lock it again. */
     finishEmailChange: async (password: string, address: string, oldCode: string, newCode: string, code = "") => {
@@ -216,19 +224,19 @@ export function createAccount(db: Db, server: Server, crypto: Crypto) {
         throw e;
       });
       const kept = await crypto.passwordKeys(email, password, key);
+      await replaceSession(fresh);
       await setPassword(fresh, next, password, key, kept.passwordKey);
       await saveSettings(db, { account_email: next });
-      await replaceSession(fresh);
     },
 
     twoStep: async () => (await server.user((await current()).session)).factors?.some((f) => f.status === "verified") ?? false,
     startTwoStep: async (password: string) => {
       const { email } = await load();
       const session = await enter(email, password, "");
-      await server.allowChanges(session);
       await replaceSession(session);
       // One that was started and never finished would be in the way.
       for (const factor of (await server.user(session)).factors ?? []) if (factor.status !== "verified") await server.removeTwoStep(session, factor.id);
+      await server.allowChange(session, "two-step");
       const { id, totp } = await server.startTwoStep(session);
       return { factorId: id, secret: totp.secret, picture: totp.qr_code };
     },
@@ -236,8 +244,11 @@ export function createAccount(db: Db, server: Server, crypto: Crypto) {
     stopTwoStep: async (password: string, code: string) => {
       const { email } = await load();
       const session = await enter(email, password, code);
-      for (const factor of (await server.user(session)).factors ?? []) await server.removeTwoStep(session, factor.id);
       await replaceSession(session);
+      for (const factor of (await server.user(session)).factors ?? []) {
+        await server.allowChange(session, "two-step");
+        await server.removeTwoStep(session, factor.id);
+      }
     },
 
     devices: async () => server.devices((await current()).session),

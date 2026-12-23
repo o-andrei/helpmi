@@ -3,7 +3,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { listCourses, saveCourse } from "../db/courses";
 import type { Db } from "../db/db";
 import { exportData } from "../db/transfer";
-import { getSettings } from "../db/settings";
+import { getSettings, saveSettings } from "../db/settings";
 import { openTestDb } from "../db/testDb";
 import { type Account, createAccount, NeedsCodeError, passwordProblem } from "./account";
 import { fakeCrypto, fakeServer } from "./fakes";
@@ -166,6 +166,25 @@ test("signing out can leave the data or take it away", async () => {
   await pc.signIn(EMAIL, PASSWORD);
   await pc.sync();
   expect(await names(pcDb)).toEqual(["Biology"]);
+});
+
+test("signing out ends a session that has run out, and says so when the server cannot be told", async () => {
+  await pc.signIn(EMAIL, PASSWORD);
+  for (const db of [macDb, pcDb]) {
+    const session = JSON.parse((await getSettings(db)).account_session ?? "{}");
+    await saveSettings(db, { account_session: JSON.stringify({ ...session, expiresAt: 0 }) });
+  }
+  expect(await pc.signOut(false)).toBe(true);
+  expect(online.sessions.size).toBe(1);
+  vi.spyOn(online.server, "refresh").mockRejectedValue(new Error("offline"));
+  expect(await mac.signOut(false)).toBe(false);
+  expect((await getSettings(macDb)).account_session).toBeUndefined();
+});
+
+test("a change that fails online leaves this computer signed in", async () => {
+  vi.spyOn(online.server, "updateUser").mockRejectedValue(new Error("offline"));
+  await expect(mac.sendEmailChange(PASSWORD, "new@example.com")).rejects.toThrow("offline");
+  await expect(mac.sync()).resolves.toBeTruthy();
 });
 
 test("signing out waits for a sync that is still running", async () => {

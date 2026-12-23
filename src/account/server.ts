@@ -133,8 +133,8 @@ export function createServer(http: Http) {
       (await call<Keys[]>("GET", "/rest/v1/accounts?select=password_key,recovery_key,old_password_key", session))[0] ?? null,
     createKeys: (session: Session, password_key: string, recovery_key: string) => call<unknown>("POST", "/rest/v1/accounts", session, { password_key, recovery_key }),
     changeKeys: (session: Session, keys: { new_password_key?: string; kept_password_key?: string; new_recovery_key?: string }) => rpc<unknown>("change_keys", session, keys),
-    /** For ten minutes, lets the password, email and two-step login change. Needs a recent password or emailed code. */
-    allowChanges: (session: Session) => rpc<unknown>("allow_changes", session),
+    /** Lets one such change through within a minute, and ends every other session. Needs a recent password or emailed code. */
+    allowChange: (session: Session, action: "password" | "email" | "two-step") => rpc<unknown>("allow_change", session, { action }),
     clearOldKey: (session: Session) => rpc<unknown>("clear_old_key", session),
     deleteAccount: (session: Session) => rpc<unknown>("delete_account", session),
     devices: (session: Session) => rpc<Device[]>("list_devices", session),

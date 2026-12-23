@@ -65,7 +65,7 @@ select pg_temp.expect('a cannot change keys directly', $q$update public.accounts
 select pg_temp.be('a', '1', 'aal1', 3600);
 select pg_temp.expect('a stolen session cannot change the keys', $q$select public.change_keys(repeat('h', 60), repeat('h', 60), repeat('h', 60))$q$, '42501');
 select pg_temp.expect('nor clear the old key', 'select public.clear_old_key()', '42501');
-select pg_temp.expect('nor get a permit', 'select public.allow_changes()', '42501');
+select pg_temp.expect('nor get a permit', $q$select public.allow_change('password')$q$, '42501');
 select pg_temp.expect('nor read permits', 'select count(*) from private.permits', '42501');
 reset role;
 select pg_temp.expect('a stolen session cannot set a password', $q$update auth.users set encrypted_password = 'x' where email = 'a@example.com' returning 'changed'$q$, '42501');
@@ -77,9 +77,14 @@ select pg_temp.expect('but it still syncs', 'select count(*) from public.items',
 select pg_temp.be('a');
 select pg_temp.expect('a changes the password key', $q$select public.change_keys(repeat('q', 60), repeat('p', 60))$q$, '');
 select pg_temp.expect('only that key changed, and the old one is kept', $q$select left(password_key, 1) || left(recovery_key, 1) || left(old_password_key, 1) from public.accounts$q$, 'qrp');
-select pg_temp.expect('a gets a permit', 'select public.allow_changes()', '');
+select pg_temp.expect('there is no permit for other things', $q$select public.allow_change('all')$q$, '23514');
+select pg_temp.expect('a gets a permit', $q$select public.allow_change('password')$q$, '');
 reset role;
+select pg_temp.expect('it ended every other session', $q$select count(*) from auth.sessions where user_id::text like '%0a'$q$, '1');
+insert into auth.sessions (id, user_id, created_at, updated_at, aal) values ('00000000-0000-0000-0000-0000000000a2', '00000000-0000-0000-0000-00000000000a', now(), now(), 'aal1');
+select pg_temp.expect('it is not for the email', $q$update auth.users set email_change = 'x@example.com' where email = 'a@example.com' returning 'changed'$q$, '42501');
 select pg_temp.expect('then the password can change', $q$update auth.users set encrypted_password = 'x' where email = 'a@example.com' returning 'changed'$q$, 'changed');
+select pg_temp.expect('but only once', $q$update auth.users set encrypted_password = 'y' where email = 'a@example.com' returning 'changed'$q$, '42501');
 set local role authenticated;
 select pg_temp.expect('the old key is cleared', 'select public.clear_old_key()', '');
 select pg_temp.expect('and is gone', 'select old_password_key from public.accounts', 'nothing');
@@ -108,8 +113,10 @@ select pg_temp.be('a', '2');
 select pg_temp.expect('a signed-out device is cut off at once', 'select count(*) from public.items', '0');
 
 reset role;
+insert into private.permits (user_id, until, action) values ('00000000-0000-0000-0000-00000000000a', now() + interval '1 minute', 'two-step');
 insert into auth.mfa_factors (id, user_id, factor_type, status, created_at, updated_at)
   values (gen_random_uuid(), '00000000-0000-0000-0000-00000000000a', 'totp', 'verified', now(), now());
+select pg_temp.expect('two-step login: a stolen session cannot remove it', $q$with x as (delete from auth.mfa_factors where user_id::text like '%0a' returning 1) select count(*) from x$q$, '42501');
 set local role authenticated;
 select pg_temp.be('a');
 select pg_temp.expect('two-step login: a password alone shows nothing', 'select count(*) from public.items', '0');
