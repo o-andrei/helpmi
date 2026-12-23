@@ -19,7 +19,7 @@ const NONCE_LENGTH: usize = 24;
 pub struct Vault(Mutex<Option<VaultKey>>);
 
 impl Vault {
-    fn key(&self) -> Result<VaultKey, String> {
+    pub fn key(&self) -> Result<VaultKey, String> {
         let mut known = self.0.lock().map_err(|e| e.to_string())?;
         if let Some(key) = *known {
             return Ok(key);
@@ -47,7 +47,7 @@ fn load_key(service: &str) -> Result<VaultKey, String> {
 }
 
 /// `name` is tied in, so one sealed value cannot be passed off as another.
-fn encrypt(key: &VaultKey, name: &str, text: &str) -> Result<String, String> {
+pub fn encrypt(key: &VaultKey, name: &str, text: &str) -> Result<String, String> {
     let nonce = XNonce::generate();
     let payload = Payload { msg: text.as_bytes(), aad: name.as_bytes() };
     let sealed = XChaCha20Poly1305::new(key)
@@ -56,7 +56,7 @@ fn encrypt(key: &VaultKey, name: &str, text: &str) -> Result<String, String> {
     Ok(BASE64_STANDARD.encode([nonce.as_slice(), &sealed].concat()))
 }
 
-fn decrypt(key: &VaultKey, name: &str, sealed: &str) -> Result<String, String> {
+pub fn decrypt(key: &VaultKey, name: &str, sealed: &str) -> Result<String, String> {
     const DAMAGED: &str = "This was not encrypted on this computer, or it is damaged.";
     let bytes = BASE64_STANDARD.decode(sealed).map_err(|_| DAMAGED)?;
     let (nonce, msg) = bytes.split_at_checked(NONCE_LENGTH).ok_or(DAMAGED)?;

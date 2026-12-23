@@ -1,3 +1,4 @@
+mod account;
 mod sign_in;
 mod vault;
 
@@ -13,6 +14,7 @@ pub fn run() {
         (4, "skipped dates", include_str!("../migrations/0004_skipped_dates.sql")),
         (5, "event notes", include_str!("../migrations/0005_event_notes.sql")),
         (6, "reviews", include_str!("../migrations/0006_reviews.sql")),
+        (7, "sync", include_str!("../migrations/0007_sync.sql")),
     ]
     .into_iter()
     .map(|(version, description, sql)| Migration {
@@ -39,6 +41,14 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             sign_in::browser_sign_in,
             sign_in::cancel_sign_in,
+            account::account_login,
+            account::account_new_key,
+            account::account_open,
+            account::account_recover,
+            account::account_password_keys,
+            account::account_recovery,
+            account::lock_items,
+            account::open_items,
             vault::seal,
             vault::unseal
         ])
